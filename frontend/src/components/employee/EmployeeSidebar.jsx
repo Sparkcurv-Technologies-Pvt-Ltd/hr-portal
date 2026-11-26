@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { canDo, managementModules } from "@/lib/permissions";
 import {
   SignOut, Clock, House, CalendarCheck, ChartBar, Receipt, CalendarStar, Scroll, Laptop, CurrencyDollar,
-  GitPullRequest, TreeStructure, UsersThree, LockKey, Kanban, Handshake, Users, Wallet, Timer, X as XIcon
+  GitPullRequest, TreeStructure, UsersThree, LockKey, Kanban, Handshake, Users, Wallet, X as XIcon
 } from "@phosphor-icons/react";
 import { Avatar } from "@/components/common/Avatar";
 import { MobileTopBar } from "@/components/common/MobileTopBar";
@@ -13,7 +13,7 @@ import { SidebarCollapseToggle } from "@/components/common/SidebarCollapseToggle
 // Nav items grouped into sidebar sections. `userFlag` = user field that must be true (e.g. vault_access), `module` = permission-matrix module the user needs View on, `testId` keeps the existing data-testid attributes.
 // Icons for the management modules ticked for someone in Role Access
 const MODULE_ICONS = {
-  employees: Users, payroll: CurrencyDollar, finance: Wallet, leaves: CalendarCheck, wfh: Laptop, permissions: Timer,
+  employees: Users, payroll: CurrencyDollar, finance: Wallet,
   "change-requests": GitPullRequest, attendance: Clock, "org-chart": TreeStructure, policy: Scroll, holidays: CalendarStar,
 };
 
@@ -50,9 +50,9 @@ export const EMPLOYEE_NAV_SECTIONS = [
     managerOnly: true,
     items: [
       { id: "team", label: "My Team", icon: UsersThree, testId: "team-tab" },
-      { id: "team-requests", label: "Team Requests", icon: GitPullRequest, testId: "team-requests-tab" },
+      { id: "team-requests", label: "Team Requests", icon: GitPullRequest, testId: "team-requests-tab", reporting: true },
       { id: "team-attendance", label: "Team Attendance", icon: Clock, testId: "team-attendance-tab" },
-      { id: "team-leave-wfh", label: "Team Leave & WFH", icon: CalendarCheck, testId: "team-leave-wfh-tab" },
+      { id: "team-leave-wfh", label: "Team Approvals", icon: CalendarCheck, testId: "team-leave-wfh-tab", reporting: true },
     ],
   },
 ];
@@ -71,8 +71,7 @@ export function EmployeeSidebar({
   const managed = user?.role === "admin" ? [] : managementModules(user);
 
   const sections = EMPLOYEE_NAV_SECTIONS
-    .filter(section => !section.managerOnly || isManagerRole)
-    .map(section => ({ ...section, items: section.items.filter(item => (!item.userFlag || user?.[item.userFlag]) && (!item.module || canDo(user, item.module, "view")) && (!item.access || item.access(user))) }))
+    .map(section => ({ ...section, items: section.items.filter(item => (!section.managerOnly || isManagerRole || (item.reporting && user?.has_reports)) && (!item.userFlag || user?.[item.userFlag]) && (!item.module || canDo(user, item.module, "view")) && (!item.access || item.access(user))) }))
     .filter(section => section.items.length > 0);
 
   return (

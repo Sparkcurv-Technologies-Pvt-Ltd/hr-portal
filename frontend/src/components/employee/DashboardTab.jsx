@@ -20,6 +20,7 @@ import { formatHours } from "@/lib/format";
 import { getStatusBadge } from "@/components/common/StatusBadge";
 import { StatCard, SectionHeader, EmptyState } from "@/components/employee/EmployeeUi";
 import { HoursChart } from "@/components/employee/HoursChart";
+import { approvalStageText } from "@/lib/approval";
 
 export function DashboardTab({
   user, api, leaveBalance, leaveRequests, attendanceHistory, permissionBalance,
@@ -450,6 +451,7 @@ export function DashboardTab({
                         {" "}({request.days} {request.days === 1 ? "day" : "days"})
                       </p>
                       <p className="text-xs text-slate-400 mt-1 break-words">{request.reason}</p>
+                      {approvalStageText(request) && <p className="text-xs font-semibold mt-1" style={{ color: "var(--badge-amber-text)" }}>{approvalStageText(request)}</p>}
                     </div>
                     <div className="flex flex-col sm:flex-row items-end sm:items-center gap-1.5 flex-shrink-0">
                       {getStatusBadge(request.status)}
@@ -488,6 +490,7 @@ export function DashboardTab({
                       <p className="font-semibold text-slate-900 text-sm">{perm.duration_minutes} minutes</p>
                       <p className="text-xs text-slate-500 mt-1">{format(new Date(perm.date), "MMM d, yyyy")}</p>
                       <p className="text-xs text-slate-400 mt-1 break-words">{perm.reason}</p>
+                      {approvalStageText(perm) && <p className="text-xs font-semibold mt-1" style={{ color: "var(--badge-amber-text)" }}>{approvalStageText(perm)}</p>}
                     </div>
                     <div className="flex flex-col sm:flex-row items-end sm:items-center gap-1.5 flex-shrink-0">
                       {getStatusBadge(perm.status)}

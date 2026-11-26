@@ -6,15 +6,12 @@ import { Input } from "@/components/ui/input";
 import { Avatar } from "@/components/common/Avatar";
 import { NO_ACCESS, PERMISSION_ACTIONS, PERMISSION_MODULES, toggleAction } from "@/lib/permissions";
 
-// Columns shown. Create has no flag of its own: it is the same permission as Edit (anyone who can edit a module can add records to it).
-const COLUMNS = [["view", "View", "view"], ["create", "Create", "edit"], ["edit", "Edit", "edit"], ["delete", "Delete", "delete"]];
+// Columns shown. Adding and changing records are one permission ("edit"), so they share a column.
+const COLUMNS = [["view", "View", "view"], ["edit", "Create / Edit", "edit"], ["delete", "Delete", "delete"]];
 const DESCRIPTIONS = {
   employees: "Employee list, profiles, onboarding and access",
   payroll: "Salary structures, payroll runs and payslips",
   finance: "Company income and expense entries",
-  leaves: "Leave requests, approvals and balances",
-  wfh: "Work-from-home requests and approvals",
-  permissions: "Short permission (hours) requests and approvals",
   "change-requests": "Profile and data change requests",
   attendance: "Attendance records, corrections and reports",
   "org-chart": "Worker tree and reporting lines",
@@ -23,17 +20,27 @@ const DESCRIPTIONS = {
   projects: "Projects, issues and boards",
   sales: "Leads, tenders, proposals, contracts and engagements",
   accounts: "Invoices, payments, advances and client ledger",
-  vault: "Shared passwords — View opens the Vault, Create adds passwords, Delete removes their own",
+  vault: "Shared passwords — View opens the Vault, Create / Edit adds passwords, Delete removes their own",
 };
+
+// Approval limits an admin can set per person (empty = no limit)
+const LIMITS = [
+  ["leave_days", "Leave", "days in one request"],
+  ["wfh_days", "WFH", "days per person each month"],
+  ["permission_hours", "Permission", "hours per person each month"],
+];
+const sameLimits = (a, b) => LIMITS.every(([k]) => String(a?.[k] ?? "") === String(b?.[k] ?? ""));
 
 const samePerm = (a, b) => PERMISSION_ACTIONS.every(x => !!(a || NO_ACCESS)[x] === !!(b || NO_ACCESS)[x]);
 const ALL_ON = { view: true, edit: true, delete: true };
 
-// One person at a time: pick them, then tick View / Create / Edit / Delete for each module (admins always have full access, so they aren't listed)
+// One person at a time: pick them, then tick View / Create-Edit / Delete for each module (admins always have full access, so they aren't listed)
 export function AccessMatrix({ api }) {
   const [employees, setEmployees] = useState([]);
   const [original, setOriginal] = useState({});   // employee id -> {module: perm} as saved
   const [grid, setGrid] = useState({});           // employee id -> {module: perm} being edited
+  const [savedLimits, setSavedLimits] = useState({});   // employee id -> limits as saved
+  const [limits, setLimits] = useState({});             // employee id -> limits being edited
   const [selected, setSelected] = useState("");
   const [roleFilter, setRoleFilter] = useState("all");
   const [search, setSearch] = useState("");
@@ -47,6 +54,8 @@ export function AccessMatrix({ api }) {
       const list = data.employees || [];
       const perms = Object.fromEntries(list.map(e => [e.id, e.permissions || {}]));
       setEmployees(list); setOriginal(perms); setGrid(perms);
+      const lim = Object.fromEntries(list.map(e => [e.id, e.approval_limits || {}]));
+      setSavedLimits(lim); setLimits(lim);
       setSelected(cur => (cur && list.some(e => e.id === cur) ? cur : list[0]?.id || ""));
     } catch {
       toast.error("Failed to load access");
@@ -64,10 +73,12 @@ export function AccessMatrix({ api }) {
     return PERMISSION_MODULES.filter(m => !q || m.label.toLowerCase().includes(q) || (DESCRIPTIONS[m.key] || "").toLowerCase().includes(q));
   }, [search]);
 
-  const changedIds = useMemo(
+  const permChangedIds = useMemo(
     () => employees.map(e => e.id).filter(id => PERMISSION_MODULES.some(m => !samePerm(grid[id]?.[m.key], original[id]?.[m.key]))),
     [employees, grid, original]
   );
+  const limitChangedIds = useMemo(() => employees.map(e => e.id).filter(id => !sameLimits(limits[id], savedLimits[id])), [employees, limits, savedLimits]);
+  const changedIds = useMemo(() => [...new Set([...permChangedIds, ...limitChangedIds])], [permChangedIds, limitChangedIds]);
   const mineChanged = emp && changedIds.includes(emp.id);
 
   const setCell = (module, fn) => setGrid(prev => ({ ...prev, [selected]: { ...(prev[selected] || {}), [module]: fn(prev[selected]?.[module]) } }));
@@ -77,12 +88,19 @@ export function AccessMatrix({ api }) {
   const handleSave = async () => {
     setSaving(true);
     try {
-      const body = Object.fromEntries(changedIds.map(id => [id, grid[id] || {}]));
-      const { data } = await api.put("/admin/access-matrix", body);
-      toast.success(data?.message || "Access updated");
-      setOriginal(grid);
+      if (permChangedIds.length) {
+        await api.put("/admin/access-matrix", Object.fromEntries(permChangedIds.map(id => [id, grid[id] || {}])));
+        setOriginal(grid);
+      }
+      for (const id of limitChangedIds) {
+        const body = Object.fromEntries(LIMITS.map(([k]) => [k, String(limits[id]?.[k] ?? "") === "" ? null : Number(limits[id][k])]));
+        await api.put(`/admin/employees/${id}/approval-limits`, body);
+      }
+      setSavedLimits(limits);
+      toast.success(`Access updated for ${changedIds.length} ${changedIds.length === 1 ? "person" : "people"}`);
     } catch (e) {
-      toast.error(e.response?.data?.detail || "Failed to save access");
+      const detail = e.response?.data?.detail;
+      toast.error(typeof detail === "string" ? detail : "Failed to save. Check the limits: whole days for WFH, no negative numbers.");
     } finally {
       setSaving(false);
     }
@@ -95,7 +113,7 @@ export function AccessMatrix({ api }) {
         <div className="min-w-0">
           <h2 className="text-base font-bold font-['Outfit']" style={{ color: 'var(--text-primary)' }}>Access</h2>
           <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
-            Pick a person, then choose what they can do in each module. Edit or Delete includes View, and Create is the same permission as Edit. A ticked module shows that person everyone's records in it. Without the tick they see only their own (managers also see their team's requests and attendance). Only admins can give access.
+            Pick a person, then choose what they can do in each module. Create / Edit and Delete include View. A ticked module shows that person everyone's records in it. Without the tick they see only their own (reporting managers also see and approve their people's requests). Only admins can give access.
           </p>
         </div>
       </div>
@@ -142,7 +160,7 @@ export function AccessMatrix({ api }) {
             <thead>
               <tr>
                 <th className="table-header text-left">Feature</th>
-                {COLUMNS.map(([key, label]) => <th key={key} className="table-header text-center w-24">{label}</th>)}
+                {COLUMNS.map(([key, label]) => <th key={key} className="table-header text-center w-32">{label}</th>)}
                 <th className="table-header w-24" />
               </tr>
             </thead>
@@ -169,12 +187,28 @@ export function AccessMatrix({ api }) {
           </table>
         </div>)}
 
+      {!loading && emp && (
+        <div className="px-4 sm:px-5 pb-5" data-testid="approval-limits">
+          <h3 className="text-sm font-bold" style={{ color: 'var(--text-primary)' }}>Approval limits</h3>
+          <p className="text-xs mt-0.5 mb-3" style={{ color: 'var(--text-muted)' }}>
+            The most {emp.name} can approve as a Reporting Manager. Anything bigger goes straight to an admin. Leave a box empty for no limit.
+          </p>
+          <div className="grid gap-3 sm:grid-cols-3">
+            {LIMITS.map(([key, label, unit]) => (
+              <label key={key} className="block">
+                <span className="text-xs font-semibold block mb-1" style={{ color: 'var(--text-muted)' }}>{label} — {unit}</span>
+                <Input type="number" min="0" step={key === "wfh_days" ? "1" : "0.5"} placeholder="No limit" data-testid={`limit-${key}`} disabled={!grantable} className="h-9 rounded-lg text-sm"
+                  value={limits[emp.id]?.[key] ?? ""} onChange={e => setLimits(prev => ({ ...prev, [emp.id]: { ...(prev[emp.id] || {}), [key]: e.target.value } }))} />
+              </label>))}
+          </div>
+        </div>)}
+
       <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5" style={{ borderTop: '1px solid var(--border-subtle)' }}>
         <p className="text-xs" style={{ color: changedIds.length ? 'var(--badge-amber-text)' : 'var(--text-muted)' }} data-testid="access-matrix-status">
           {changedIds.length ? `Unsaved changes for ${changedIds.length} ${changedIds.length === 1 ? "person" : "people"}${mineChanged ? "" : " (not this one)"}` : "Changes apply on their next login or reload"}
         </p>
         <div className="flex gap-2">
-          <Button variant="outline" size="sm" className="rounded-lg h-9" disabled={!changedIds.length || saving} onClick={() => setGrid(original)} data-testid="access-matrix-reset"><ArrowCounterClockwise className="h-4 w-4 mr-1.5" /> Cancel changes</Button>
+          <Button variant="outline" size="sm" className="rounded-lg h-9" disabled={!changedIds.length || saving} onClick={() => { setGrid(original); setLimits(savedLimits); }} data-testid="access-matrix-reset"><ArrowCounterClockwise className="h-4 w-4 mr-1.5" /> Cancel changes</Button>
           <Button size="sm" className="rounded-lg h-9 bg-[#0020F8] hover:bg-[#0019C4] text-white" disabled={!changedIds.length || saving} onClick={handleSave} data-testid="access-matrix-save"><FloppyDisk className="h-4 w-4 mr-1.5" /> {saving ? "Saving…" : "Save permissions"}</Button>
         </div>
       </div>

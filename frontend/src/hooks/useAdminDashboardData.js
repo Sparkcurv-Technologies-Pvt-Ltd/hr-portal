@@ -51,12 +51,12 @@ export function useAdminDashboardData(api, user, locationDate) {
       ] = await Promise.all([
         get("/admin/analytics", null),
         get("/admin/employees", []),
-        get("/admin/leave-requests", [], can("leaves")),
+        get("/admin/leave-requests", [], ["admin", "manager"].includes(user?.role)),
         get("/admin/attendance", [], can("attendance")),
-        get("/admin/permissions", [], can("permissions")),
+        get("/admin/permissions", [], ["admin", "manager"].includes(user?.role)),
         get("/holidays/list", []),
         get("/policy/list", []),
-        get("/admin/wfh-requests", [], can("wfh")),
+        get("/admin/wfh-requests", [], ["admin", "manager"].includes(user?.role)),
         get("/admin/payroll/summary", null, can("payroll")),
         get("/admin/change-requests", [], can("change-requests")),
         get("/admin/office-settings", { latitude: 8.1815, longitude: 77.4294, radius_km: 0.5, name: "Main Headquarters (Nagercoil)", address: "64/3, Thompson St, Palace Rd, Nagercoil, Tamil Nadu 629001" }, can("attendance")),
@@ -92,7 +92,7 @@ export function useAdminDashboardData(api, user, locationDate) {
       }
       // Fetch managers list for reporting manager dropdown
       if (employeesData !== KEEP) {
-        setManagers((employeesData || []).filter(e => ["manager", "admin"].includes(e.role)));
+        setManagers([...(employeesData || [])].sort((a, b) => a.name.localeCompare(b.name)));
       }
     } catch (error) {
       console.error("Error fetching data:", error);

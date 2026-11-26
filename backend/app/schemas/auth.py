@@ -15,6 +15,7 @@ class UserRegister(BaseModel):
     role: Optional[str] = "employee"
     employee_code: Optional[str] = None
     date_of_birth: Optional[str] = None
+    reporting_manager_id: Optional[int] = None
 
 class UserLogin(BaseModel):
     email: EmailStr

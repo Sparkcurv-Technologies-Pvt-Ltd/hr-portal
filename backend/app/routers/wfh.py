@@ -10,6 +10,7 @@ from app.core.email import _request_email_html, _send_email
 from app.core.log import logger
 from app.core.security import get_current_user
 from app.db import execute_query
+from app.services import approval_flow
 from app.schemas.wfh import WFHRequest
 from app.services.workdays import is_holiday, is_weekend
 
@@ -73,7 +74,7 @@ async def get_my_wfh_requests(request: Request):
         (user["id"],), fetch_all=True
     )
     result = []
-    for r in (rows or []):
+    for r in await approval_flow.with_stages("wfh", rows):
         d = dict(r)
         d["id"] = str(d.pop("id"))
         d["user_id"] = str(d["user_id"])

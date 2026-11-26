@@ -69,7 +69,7 @@ export function AccessDialog({ api, employee, open, onOpenChange }) {
               <tr>
                 <th className="table-header">Module</th>
                 {PERMISSION_ACTIONS.map(a => (
-                  <th key={a} className="table-header text-center capitalize" style={{ textAlign: "center" }}>{a}</th>
+                  <th key={a} className="table-header text-center capitalize" style={{ textAlign: "center" }}>{a === "edit" ? "create / edit" : a}</th>
                 ))}
               </tr>
             </thead>

@@ -11,6 +11,7 @@ from app.core.log import logger
 from app.core.security import get_current_user
 from app.db import execute_query
 from app.schemas.leave import LeaveRequest
+from app.services import approval_flow
 from app.services.workdays import get_holiday_map, is_weekend
 
 
@@ -101,8 +102,9 @@ async def get_my_leave_requests(request: Request):
         (user["id"],), fetch_all=True
     )
     result = []
-    for r in (rows or []):
+    for r in await approval_flow.with_stages("leave", rows):
         result.append({
+            "awaiting": r["awaiting"], "manager_name": r["manager_name"], "manager_approved_by": r["manager_approved_by"],
             "id": str(r["id"]), "user_id": str(r["user_id"]), "user_name": r["user_name"], "user_email": r["user_email"],
             "leave_type": r["leave_type"], "start_date": r["start_date"], "end_date": r["end_date"],
             "days": r["days"], "reason": r["reason"], "status": r["status"],

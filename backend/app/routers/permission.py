@@ -10,6 +10,7 @@ from app.core.email import _request_email_html, _send_email
 from app.core.log import logger
 from app.core.security import get_current_user
 from app.db import execute_query
+from app.services import approval_flow
 from app.schemas.permission import PermissionRequest
 
 
@@ -82,7 +83,7 @@ async def get_my_permission_requests(request: Request):
     user = await get_current_user(request)
     rows = await execute_query("SELECT * FROM permissions WHERE user_id = %s ORDER BY created_at DESC", (user["id"],), fetch_all=True)
     result = []
-    for r in (rows or []):
+    for r in await approval_flow.with_stages("permission", rows):
         d = dict(r)
         d["id"] = str(d.pop("id"))
         d["user_id"] = str(d["user_id"])

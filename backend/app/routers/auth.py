@@ -7,7 +7,7 @@ from app.core.permissions import effective_module_permissions, module_flags
 from app.core.security import create_access_token, create_refresh_token, get_current_user, is_superadmin, verify_password
 from app.db import execute_query
 from app.schemas.auth import UserLogin
-from app.services import cm_core
+from app.services import approval_flow, cm_core
 
 
 auth_router = APIRouter(prefix="/auth")
@@ -34,7 +34,7 @@ async def login(user_data: UserLogin, response: Response):
     response.set_cookie(key="refresh_token", value=refresh_token, httponly=True, secure=COOKIE_SECURE, samesite=COOKIE_SAMESITE, max_age=604800, path="/")
 
     vault = await module_flags(user, "vault")
-    return {"id": str(user["id"]), "email": email, "name": user["name"], "role": user["role"], "department": user.get("department", "General"), "position": user.get("position", "Employee"), "avatar_url": user.get("avatar_url"), "employee_code": user.get("employee_code", ""), "gps_tracking_enabled": bool(int(user["gps_tracking_enabled"]) if user.get("gps_tracking_enabled") is not None else 1), "timer_access_enabled": bool(int(user["timer_access_enabled"]) if user.get("timer_access_enabled") is not None else 0), "module_permissions": await effective_module_permissions(user), "vault_access": vault["view"], "vault_editor": vault["edit"], "is_superadmin": is_superadmin(user), "client_mgmt": await _client_mgmt_flags(user)}
+    return {"id": str(user["id"]), "email": email, "name": user["name"], "role": user["role"], "department": user.get("department", "General"), "position": user.get("position", "Employee"), "avatar_url": user.get("avatar_url"), "employee_code": user.get("employee_code", ""), "gps_tracking_enabled": bool(int(user["gps_tracking_enabled"]) if user.get("gps_tracking_enabled") is not None else 1), "timer_access_enabled": bool(int(user["timer_access_enabled"]) if user.get("timer_access_enabled") is not None else 0), "module_permissions": await effective_module_permissions(user), "vault_access": vault["view"], "vault_editor": vault["edit"], "is_superadmin": is_superadmin(user), "client_mgmt": await _client_mgmt_flags(user), "has_reports": await approval_flow.has_reports(user["id"])}
 
 @auth_router.post("/logout")
 async def logout(response: Response):
@@ -53,6 +53,7 @@ async def get_me(request: Request):
     vault = await module_flags(user, "vault")
     user["vault_access"] = vault["view"]
     user["client_mgmt"] = await _client_mgmt_flags(user)
+    user["has_reports"] = await approval_flow.has_reports(user["id"])
     user["vault_editor"] = vault["edit"]      # can add credentials
     user["is_superadmin"] = is_superadmin(user)
     return user

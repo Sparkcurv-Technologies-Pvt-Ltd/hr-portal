@@ -22,9 +22,10 @@ from app.core.security import get_current_user, hash_password, is_superadmin, re
 from app.db import execute_query
 from app.schemas.admin import OfficeSettingsUpdate, OrgNodeCreate, OrgNodeUpdate, ResetPortalRequest
 from app.schemas.auth import UserRegister
-from app.schemas.employees import EmployeeUpdate, PasswordReset, SalaryUpdate, ShiftAssign
+from app.schemas.employees import ApprovalLimits, EmployeeUpdate, ReportingManagerAssign, PasswordReset, SalaryUpdate, ShiftAssign
 from app.schemas.leave import LeaveBalanceUpdate
 from app.schemas.payroll import BulkPayrollGenerate, CustomDeductionCreate, PayslipGenerate
+from app.services import approval_flow, approval_limits
 from app.services.geofence import get_office_settings
 from app.services.media import _get_image_db, _save_image_db
 from app.services.payroll import _get_salary_components, _run_bulk_payroll, email_payslips_in_background, send_payslip_email
@@ -37,9 +38,6 @@ admin_router = APIRouter(prefix="/admin")
 _DIRECTORY_FIELDS = ("id", "name", "email", "role", "department", "position", "avatar_url", "employee_code", "reporting_manager_id")
 _MODULE_FIELDS = {
     "payroll": ("basic_salary",),
-    "leaves": ("casual_leave", "sick_leave", "loss_of_pay", "half_day_leave"),
-    "wfh": ("wfh_limit",),
-    "permissions": ("permission_hours",),
     "attendance": ("shift", "full_day_required", "gps_tracking_enabled", "timer_access_enabled"),
     "change-requests": ("is_cr_approver",),
 }
@@ -105,6 +103,7 @@ async def create_employee(user_data: UserRegister, request: Request):
         raise HTTPException(status_code=400, detail="Email already registered")
 
     role = user_data.role if user_data.role in ("employee", "manager") else "employee"
+    manager_id = await _require_reporting_manager(user_data.reporting_manager_id)
     hashed = hash_password(user_data.password)
 
     # Generate next employee code (SC24001, SC24002, ...) or use provided
@@ -125,13 +124,40 @@ async def create_employee(user_data: UserRegister, request: Request):
         employee_code = f"SC{next_num}"
 
     user_id = await execute_query(
-        """INSERT INTO users (email, password_hash, name, role, department, position, avatar_url, created_at, casual_leave, sick_leave, loss_of_pay, permission_hours, half_day_leave, shift, employee_code, wfh_limit, date_of_birth)
-           VALUES (%s, %s, %s, %s, %s, %s, '', %s, 12, 3, 0, %s, 0, '', %s, 4, %s)""",
-        (email, hashed, user_data.name, role, user_data.department, user_data.position, datetime.now(timezone.utc).isoformat(), MONTHLY_PERMISSION_HOURS, employee_code, user_data.date_of_birth),
+        """INSERT INTO users (email, password_hash, name, role, department, position, avatar_url, created_at, casual_leave, sick_leave, loss_of_pay, permission_hours, half_day_leave, shift, employee_code, wfh_limit, date_of_birth, reporting_manager_id)
+           VALUES (%s, %s, %s, %s, %s, %s, '', %s, 12, 3, 0, %s, 0, '', %s, 4, %s, %s)""",
+        (email, hashed, user_data.name, role, user_data.department, user_data.position, datetime.now(timezone.utc).isoformat(), MONTHLY_PERMISSION_HOURS, employee_code, user_data.date_of_birth, manager_id),
         last_id=True
     )
 
     return {"id": str(user_id), "email": email, "name": user_data.name, "role": role, "department": user_data.department, "position": user_data.position, "avatar_url": "", "casual_leave": None, "sick_leave": None, "loss_of_pay": 0, "permission_hours": MONTHLY_PERMISSION_HOURS, "half_day_leave": 0, "shift": "", "employee_code": employee_code, "wfh_limit": None, "date_of_birth": user_data.date_of_birth}
+
+async def _require_reporting_manager(manager_id: Optional[int], employee_id: Optional[int] = None) -> int:
+    """Every employee needs a reporting manager: any existing person other than themselves."""
+    if not manager_id:
+        raise HTTPException(status_code=400, detail="Choose a Reporting Manager")
+    if manager_id == employee_id:
+        raise HTTPException(status_code=400, detail="A person cannot be their own Reporting Manager")
+    if not await execute_query("SELECT id FROM users WHERE id = %s", (manager_id,), fetch_one=True):
+        raise HTTPException(status_code=400, detail="That Reporting Manager does not exist")
+    return manager_id
+
+
+@admin_router.put("/employees/reporting-manager")
+async def assign_reporting_manager(data: ReportingManagerAssign, request: Request):
+    """Give many employees the same reporting manager. Admin accounts and the manager are skipped."""
+    await require_permission(request, "employees", "edit")
+    manager_id = await _require_reporting_manager(data.manager_id)
+    ids = [i for i in set(data.employee_ids) if i != manager_id]
+    updated = 0
+    if ids:
+        marks = ", ".join(["%s"] * len(ids))
+        rows = await execute_query(f"SELECT id FROM users WHERE id IN ({marks}) AND role != 'admin'", tuple(ids), fetch_all=True)
+        for r in (rows or []):
+            await execute_query("UPDATE users SET reporting_manager_id = %s WHERE id = %s", (manager_id, r["id"]))
+            updated += 1
+    return {"message": f"Reporting Manager set for {updated} employee{'s' if updated != 1 else ''}", "updated": updated}
+
 
 @admin_router.put("/employees/{employee_id}")
 async def update_employee(employee_id: str, update_data: EmployeeUpdate, request: Request):
@@ -146,6 +172,11 @@ async def update_employee(employee_id: str, update_data: EmployeeUpdate, request
     # Validate role if being changed
     if "role" in update_dict and update_dict["role"] not in ("employee", "manager", "admin"):
         raise HTTPException(status_code=400, detail="Invalid role")
+
+    if "reporting_manager_id" in update_dict:
+        new_role = update_dict.get("role") or (target or {}).get("role")
+        if new_role != "admin" or update_dict["reporting_manager_id"]:
+            await _require_reporting_manager(update_dict["reporting_manager_id"], int(employee_id))
 
     # Validate employee_code uniqueness if being changed
     if "employee_code" in update_dict and update_dict["employee_code"]:
@@ -174,6 +205,8 @@ async def delete_employee(employee_id: str, request: Request):
     # Access grants must not outlive the account (a reused id would otherwise inherit them)
     await execute_query("DELETE FROM vault_shares WHERE user_id = %s", (int(employee_id),))
     await execute_query("DELETE FROM user_permissions WHERE user_id = %s", (int(employee_id),))
+    await execute_query("DELETE FROM approval_limits WHERE user_id = %s", (int(employee_id),))
+    await execute_query("UPDATE users SET reporting_manager_id = NULL WHERE reporting_manager_id = %s", (int(employee_id),))
     await execute_query("DELETE FROM user_email_mutes WHERE user_id = %s", (int(employee_id),))
     # Issues they were working on become unassigned (not left pointing at a missing person)
     await execute_query("UPDATE tasks SET assignee_id = NULL WHERE assignee_id = %s", (int(employee_id),))
@@ -489,6 +522,18 @@ async def set_employee_permissions(employee_id: str, request: Request):
     await _replace_employee_permissions(int(employee_id), await request.json(), datetime.now(timezone.utc).isoformat(), admin["id"])
     return {"message": "Permissions updated", "permissions": await effective_module_permissions(target)}
 
+@admin_router.put("/employees/{employee_id}/approval-limits")
+async def set_approval_limits(employee_id: str, data: ApprovalLimits, request: Request):
+    """Replace one person's approval limits (null = no limit)."""
+    admin = await require_admin(request)
+    target = await execute_query("SELECT role FROM users WHERE id = %s", (int(employee_id),), fetch_one=True)
+    if not target:
+        raise HTTPException(status_code=404, detail="Employee not found")
+    if not can_grant(admin, target["role"]):
+        raise HTTPException(status_code=400, detail="Admins have no approval limit")
+    await approval_limits.set_limits(int(employee_id), data.model_dump(), admin["id"])
+    return {"message": "Approval limits updated", "approval_limits": await approval_limits.get_limits(int(employee_id))}
+
 @admin_router.get("/access-matrix")
 async def get_access_matrix(request: Request):
     """Every non-admin employee with their module grants (admins always have full access)."""
@@ -506,12 +551,14 @@ async def get_access_matrix(request: Request):
         if r["user_id"] in roles and r["granted_by"] not in granter_ids:
             continue
         grants.setdefault(r["user_id"], {})[r["module"]] = {"view": bool(r["can_view"]), "edit": bool(r["can_edit"]), "delete": bool(r["can_delete"])}
+    limits = await approval_limits.all_limits()
     return {
         "modules": MODULES,
         "caller_is_superadmin": is_superadmin(caller),
         "employees": [{**{k: u[k] for k in ("name", "email", "role", "department", "employee_code", "avatar_url")}, "id": str(u["id"]),
                        "grantable": can_grant(caller, u["role"]),
-                       "permissions": grants.get(u["id"], {})} for u in (users or [])],
+                       "permissions": grants.get(u["id"], {}),
+                       "approval_limits": limits.get(u["id"], approval_limits.NO_LIMITS)} for u in (users or [])],
     }
 
 @admin_router.put("/access-matrix")
@@ -531,28 +578,7 @@ async def save_access_matrix(request: Request):
 
 @admin_router.get("/leave-requests")
 async def get_all_leave_requests(request: Request, status: Optional[str] = None):
-    user = await require_permission(request, "leaves", "view", allow_manager=True)
-    query = "SELECT * FROM leave_requests"
-    args = []
-    conditions = []
-    if status:
-        conditions.append("status = %s")
-        args.append(status)
-    # Managers only see leave requests from their direct reports
-    if user["role"] in ("manager",):
-        conditions.append("user_id IN (SELECT id FROM users WHERE reporting_manager_id = %s)")
-        args.append(user["id"])
-    if conditions:
-        query += " WHERE " + " AND ".join(conditions)
-    query += " ORDER BY created_at DESC"
-    rows = await execute_query(query, tuple(args) if args else None, fetch_all=True)
-    result = []
-    for r in (rows or []):
-        d = dict(r)
-        d["id"] = str(d.pop("id"))
-        d["user_id"] = str(d["user_id"])
-        result.append(d)
-    return result
+    return await approval_flow.list_requests("leave", await get_current_user(request), status)
 
 def _decision_recipients(employee_email: Optional[str]) -> list[str]:
     """The requesting employee plus the request notification list, without duplicates."""
@@ -560,26 +586,13 @@ def _decision_recipients(employee_email: Optional[str]) -> list[str]:
     return recipients + [e for e in REQUEST_NOTIFY_EMAILS if e.lower() != (employee_email or "").lower()]
 
 
-async def _require_own_team(reviewer: dict, user_id: int) -> None:
-    """A manager acting without a grant may only handle their direct reports."""
-    if reviewer.get("role") != "manager":
-        return
-    member = await execute_query("SELECT reporting_manager_id FROM users WHERE id = %s", (user_id,), fetch_one=True)
-    if not member or member["reporting_manager_id"] != reviewer["id"]:
-        raise HTTPException(status_code=403, detail="You can only handle your own team's requests")
-
 @admin_router.put("/leave-requests/{leave_id}")
 async def review_leave_request(leave_id: str, request: Request, action: str):
-    reviewer = await require_permission(request, "leaves", "edit", allow_manager=True)
-    if action not in ("approve", "reject"):
-        raise HTTPException(status_code=400, detail="Invalid action")
-
-    leave_req = await execute_query("SELECT * FROM leave_requests WHERE id = %s", (int(leave_id),), fetch_one=True)
-    if not leave_req:
-        raise HTTPException(status_code=404, detail="Leave request not found")
-    await _require_own_team(reviewer, leave_req["user_id"])
-    if leave_req["status"] != "pending":
-        raise HTTPException(status_code=400, detail="Leave request already processed")
+    """Step 1: the reporting manager approves. Step 2: an admin gives final approval. Either can reject."""
+    reviewer = await get_current_user(request)
+    leave_req, final = await approval_flow.review("leave", reviewer, int(leave_id), action)
+    if not final:
+        return {"message": "Approved. Sent to an admin for final approval"}
 
     new_status = "approved" if action == "approve" else "rejected"
     await execute_query(
@@ -646,7 +659,7 @@ async def get_analytics(request: Request):
 
     total_emp = await execute_query("SELECT COUNT(*) as cnt FROM users WHERE role IN ('employee', 'manager')", fetch_one=True)
     present = await execute_query("SELECT COUNT(*) as cnt FROM attendance WHERE date = %s", (today,), fetch_one=True)
-    pending = await execute_query("SELECT COUNT(*) as cnt FROM leave_requests WHERE status = 'pending'", fetch_one=True)
+    pending_leave_total = await approval_flow.pending_count("leave", await get_current_user(request))
 
     # On break
     today_att = await execute_query("SELECT id FROM attendance WHERE date = %s AND clock_out IS NULL", (today,), fetch_all=True)
@@ -664,7 +677,7 @@ async def get_analytics(request: Request):
         "total_employees": total,
         "present_today": present["cnt"] if present else 0,
         "absent_today": total - (present["cnt"] if present else 0),
-        "pending_leaves": pending["cnt"] if pending else 0,
+        "pending_leaves": pending_leave_total,
         "on_break": on_break,
         "department_breakdown": [{"department": d["department"], "count": d["count"]} for d in (dept or [])]
     }
@@ -672,39 +685,14 @@ async def get_analytics(request: Request):
 
 @admin_router.get("/permissions")
 async def get_all_permissions(request: Request, status: Optional[str] = None):
-    user = await require_permission(request, "permissions", "view", allow_manager=True)
-    query = "SELECT * FROM permissions"
-    args = []
-    conditions = []
-    if status:
-        conditions.append("status = %s")
-        args.append(status)
-    if user["role"] in ("manager",):
-        conditions.append("user_id IN (SELECT id FROM users WHERE reporting_manager_id = %s)")
-        args.append(user["id"])
-    if conditions:
-        query += " WHERE " + " AND ".join(conditions)
-    query += " ORDER BY created_at DESC"
-    rows = await execute_query(query, tuple(args) if args else None, fetch_all=True)
-    result = []
-    for r in (rows or []):
-        d = dict(r)
-        d["id"] = str(d.pop("id"))
-        d["user_id"] = str(d["user_id"])
-        result.append(d)
-    return result
+    return await approval_flow.list_requests("permission", await get_current_user(request), status)
 
 @admin_router.put("/permissions/{permission_id}")
 async def review_permission(permission_id: str, request: Request, action: str):
-    reviewer = await require_permission(request, "permissions", "edit", allow_manager=True)
-    if action not in ("approve", "reject"):
-        raise HTTPException(status_code=400, detail="Invalid action")
-    perm = await execute_query("SELECT * FROM permissions WHERE id = %s", (int(permission_id),), fetch_one=True)
-    if not perm:
-        raise HTTPException(status_code=404, detail="Permission request not found")
-    await _require_own_team(reviewer, perm["user_id"])
-    if perm["status"] != "pending":
-        raise HTTPException(status_code=400, detail="Permission already processed")
+    reviewer = await get_current_user(request)
+    perm, final = await approval_flow.review("permission", reviewer, int(permission_id), action)
+    if not final:
+        return {"message": "Approved. Sent to an admin for final approval"}
     new_status = "approved" if action == "approve" else "rejected"
     await execute_query(
         "UPDATE permissions SET status = %s, reviewed_by = %s, reviewed_at = %s WHERE id = %s",
@@ -922,39 +910,14 @@ async def change_shift(employee_id: str, shift_data: ShiftAssign, request: Reque
 # Admin WFH management
 @admin_router.get("/wfh-requests")
 async def get_all_wfh_requests(request: Request, status: Optional[str] = None):
-    user = await require_permission(request, "wfh", "view", allow_manager=True)
-    query = "SELECT * FROM wfh_requests"
-    args = []
-    conditions = []
-    if status:
-        conditions.append("status = %s")
-        args.append(status)
-    if user["role"] in ("manager",):
-        conditions.append("user_id IN (SELECT id FROM users WHERE reporting_manager_id = %s)")
-        args.append(user["id"])
-    if conditions:
-        query += " WHERE " + " AND ".join(conditions)
-    query += " ORDER BY created_at DESC"
-    rows = await execute_query(query, tuple(args) if args else None, fetch_all=True)
-    result = []
-    for r in (rows or []):
-        d = dict(r)
-        d["id"] = str(d.pop("id"))
-        d["user_id"] = str(d["user_id"])
-        result.append(d)
-    return result
+    return await approval_flow.list_requests("wfh", await get_current_user(request), status)
 
 @admin_router.put("/wfh-requests/{wfh_id}")
 async def review_wfh_request(wfh_id: str, request: Request, action: str):
-    reviewer = await require_permission(request, "wfh", "edit", allow_manager=True)
-    if action not in ("approve", "reject"):
-        raise HTTPException(status_code=400, detail="Invalid action")
-    wfh_req = await execute_query("SELECT * FROM wfh_requests WHERE id = %s", (int(wfh_id),), fetch_one=True)
-    if not wfh_req:
-        raise HTTPException(status_code=404, detail="WFH request not found")
-    await _require_own_team(reviewer, wfh_req["user_id"])
-    if wfh_req["status"] != "pending":
-        raise HTTPException(status_code=400, detail="WFH request already processed")
+    reviewer = await get_current_user(request)
+    wfh_req, final = await approval_flow.review("wfh", reviewer, int(wfh_id), action)
+    if not final:
+        return {"message": "Approved. Sent to an admin for final approval"}
     new_status = "approved" if action == "approve" else "rejected"
     await execute_query(
         "UPDATE wfh_requests SET status = %s, reviewed_by = %s, reviewed_at = %s WHERE id = %s",
@@ -1096,10 +1059,22 @@ async def payroll_summary(request: Request, year: Optional[int] = None):
     }
 
 
+async def _permission_or_reporting_manager(request: Request, module: str, action: str) -> dict:
+    """The module permission (or the manager role), else anyone who is someone's reporting manager.
+    Callers limit non-admins to what is assigned to them."""
+    try:
+        return await require_permission(request, module, action, allow_manager=True)
+    except HTTPException as e:
+        user = await get_current_user(request)
+        if e.status_code == 403 and await approval_flow.has_reports(user["id"]):
+            return user
+        raise
+
+
 # Admin/Manager: list all CRs
 @admin_router.get("/change-requests")
 async def get_all_crs(request: Request):
-    user = await require_permission(request, "change-requests", "view", allow_manager=True)
+    user = await _permission_or_reporting_manager(request, "change-requests", "view")
     if user["role"] == "admin":
         crs = await execute_query("SELECT * FROM change_requests ORDER BY created_at DESC", fetch_all=True)
     else:
@@ -1121,7 +1096,7 @@ async def get_all_crs(request: Request):
 # Manager approval (step 1)
 @admin_router.put("/change-requests/{cr_id}/manager-action")
 async def manager_action_cr(cr_id: str, request: Request, action: str = "approve", notes: str = ""):
-    user = await require_permission(request, "change-requests", "edit", allow_manager=True)
+    user = await _permission_or_reporting_manager(request, "change-requests", "edit")
     cr = await execute_query("SELECT * FROM change_requests WHERE id = %s", (int(cr_id),), fetch_one=True)
     if not cr:
         raise HTTPException(status_code=404, detail="CR not found")
@@ -1213,9 +1188,8 @@ async def admin_action_cr(cr_id: str, request: Request):
 async def get_notifications(request: Request):
     user = await require_any_view(request, allow_manager=True)
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    pending_leaves = await execute_query("SELECT COUNT(*) as cnt FROM leave_requests WHERE status = 'pending'", fetch_one=True)
-    pending_wfh = await execute_query("SELECT COUNT(*) as cnt FROM wfh_requests WHERE status = 'pending'", fetch_one=True)
-    pending_permissions = await execute_query("SELECT COUNT(*) as cnt FROM permissions WHERE status = 'pending'", fetch_one=True)
+    viewer = await get_current_user(request)
+    pending_leaves, pending_wfh, pending_permissions = [{"cnt": await approval_flow.pending_count(kind, viewer)} for kind in ("leave", "wfh", "permission")]
     if user["role"] == "admin":
         pending_crs = await execute_query("SELECT COUNT(*) as cnt FROM change_requests WHERE status IN ('pending', 'manager_approved')", fetch_one=True)
         emergency_clockouts = await execute_query("SELECT COUNT(*) as cnt FROM attendance WHERE is_emergency_clockout = 1 AND date = %s", (today,), fetch_one=True)
@@ -1385,6 +1359,7 @@ async def reset_portal(body: ResetPortalRequest, request: Request):
         )
         # Access grants must not outlive the deleted accounts
         await execute_query("DELETE FROM user_permissions WHERE user_id NOT IN (SELECT id FROM users)")
+        await execute_query("DELETE FROM approval_limits WHERE user_id NOT IN (SELECT id FROM users)")
         await execute_query("DELETE FROM user_email_mutes WHERE user_id NOT IN (SELECT id FROM users)")
         await execute_query("DELETE FROM vault_shares WHERE user_id NOT IN (SELECT id FROM users)")
         await execute_query("DELETE FROM reminder_log WHERE user_id NOT IN (SELECT id FROM users)")

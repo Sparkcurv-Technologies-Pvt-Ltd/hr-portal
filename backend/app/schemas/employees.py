@@ -2,7 +2,7 @@
 
 from typing import Optional
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class EmployeeUpdate(BaseModel):
@@ -30,3 +30,15 @@ class ShiftAssign(BaseModel):
 
 class PasswordReset(BaseModel):
     new_password: str
+
+
+class ApprovalLimits(BaseModel):
+    """Empty (null) = no limit."""
+    leave_days: Optional[float] = Field(None, ge=0, le=366)
+    wfh_days: Optional[int] = Field(None, ge=0, le=31)
+    permission_hours: Optional[float] = Field(None, ge=0, le=744)
+
+
+class ReportingManagerAssign(BaseModel):
+    manager_id: int
+    employee_ids: list[int] = Field(max_length=2000)

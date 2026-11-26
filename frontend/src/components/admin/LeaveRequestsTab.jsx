@@ -3,17 +3,16 @@ import { toast } from "sonner";
 import { format } from "date-fns";
 import { Check, X, CalendarX } from "@phosphor-icons/react";
 import { getStatusBadge } from "@/components/common/StatusBadge";
-import { usePermissions } from "@/hooks/usePermissions";
+import { approvalStageText } from "@/lib/approval";
 
 const APPROVE_BTN = "h-8 w-8 p-0 rounded-lg border bg-[var(--badge-green-bg)] text-[color:var(--badge-green-text)] border-[color:var(--badge-green-border)] hover:bg-[#16A34A] hover:text-white hover:border-[#16A34A]";
 const REJECT_BTN = "h-8 w-8 p-0 rounded-lg border bg-[var(--badge-red-bg)] text-[color:var(--badge-red-text)] border-[color:var(--badge-red-border)] hover:bg-[#DC2626] hover:text-white hover:border-[#DC2626]";
 
 export function LeaveRequestsTab({ api, leaveRequests, fetchData }) {
-  const { can } = usePermissions();
   const handleLeaveAction = async (leaveId, action) => {
     try {
-      await api.put(`/admin/leave-requests/${leaveId}?action=${action}`);
-      toast.success(`Leave request ${action}d`);
+      const { data } = await api.put(`/admin/leave-requests/${leaveId}?action=${action}`);
+      toast.success(data?.message || `Leave request ${action}d`);
       fetchData();
     } catch (error) {
       toast.error(error.response?.data?.detail || "Failed to process leave request");
@@ -27,7 +26,7 @@ export function LeaveRequestsTab({ api, leaveRequests, fetchData }) {
       <div className="flex items-end justify-between mb-6">
         <div>
           <h1 className="font-bold text-slate-900 font-['Outfit'] tracking-tight">Leave Requests</h1>
-          <p className="text-slate-500 mt-1 text-sm">Review and manage leave applications</p>
+          <p className="text-slate-500 mt-1 text-sm">The reporting manager approves first, then an admin gives final approval</p>
         </div>
       </div>
 
@@ -81,10 +80,14 @@ export function LeaveRequestsTab({ api, leaveRequests, fetchData }) {
                     <p className="text-xs text-slate-400">{req.days} day(s)</p>
                   </td>
                   <td className="table-cell max-w-xs truncate" style={{ color: "var(--text-muted)" }}>{req.reason}</td>
-                  <td className="table-cell">{getStatusBadge(req.status)}</td>
                   <td className="table-cell">
-                    {req.status === "pending" && can("leaves", "edit") && (
+                    {getStatusBadge(req.status)}
+                    {approvalStageText(req) && <p className="text-xs mt-1" style={{ color: "var(--text-muted)" }} data-testid={`leave-stage-${req.id}`}>{approvalStageText(req)}</p>}
+                  </td>
+                  <td className="table-cell">
+                    {(req.can_approve || req.can_reject) && (
                       <div className="flex items-center gap-1.5">
+                        {req.can_approve && (
                         <Button
                           data-testid={`approve-leave-${req.id}`}
                           size="sm"
@@ -95,6 +98,8 @@ export function LeaveRequestsTab({ api, leaveRequests, fetchData }) {
                         >
                           <Check className="h-4 w-4" weight="bold" />
                         </Button>
+                        )}
+                        {req.can_reject && (
                         <Button
                           data-testid={`reject-leave-${req.id}`}
                           size="sm"
@@ -105,6 +110,7 @@ export function LeaveRequestsTab({ api, leaveRequests, fetchData }) {
                         >
                           <X className="h-4 w-4" weight="bold" />
                         </Button>
+                        )}
                       </div>
                     )}
                     {req.status !== "pending" && req.reviewed_by && (

@@ -1,3 +1,4 @@
+import { AssignManagerDialog } from "@/components/admin/AssignManagerDialog";
 import { useState, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -32,6 +33,8 @@ export function EmployeesTab({
   const canEditSalary = can("payroll", "edit");
   const showActions = canEdit || canDelete || canEditSalary || isAdminUser;
   const [addEmployeeOpen, setAddEmployeeOpen] = useState(false);
+  const [assignOpen, setAssignOpen] = useState(false);
+  const withoutManager = employees.filter(e => e.role !== "admin" && !e.reporting_manager_id).length;
   const [editEmployeeOpen, setEditEmployeeOpen] = useState(false);
   const [salaryDialogOpen, setSalaryDialogOpen] = useState(false);
 
@@ -74,6 +77,10 @@ export function EmployeesTab({
       toast.error("Please fill in required fields");
       return;
     }
+    if (!newEmployee.reporting_manager_id) {
+      toast.error("Choose a Reporting Manager");
+      return;
+    }
 
     setLoading(true);
     try {
@@ -109,6 +116,10 @@ export function EmployeesTab({
   };
 
   const handleEditEmployee = async () => {
+    if (editForm.role !== "admin" && !editForm.reporting_manager_id) {
+      toast.error("Choose a Reporting Manager");
+      return;
+    }
     if (!selectedEmployee) return;
 
     setLoading(true);
@@ -329,6 +340,12 @@ export function EmployeesTab({
           <p className="text-slate-500 mt-1 text-sm">Manage your team members</p>
         </div>
         {canEdit && (
+          <Button variant="outline" className="rounded-xl h-10 px-4 ml-auto mr-2" onClick={() => setAssignOpen(true)} data-testid="assign-manager-btn">
+            Assign Reporting Manager{withoutManager > 0 ? ` (${withoutManager} without)` : ""}
+          </Button>
+        )}
+        <AssignManagerDialog api={api} employees={employees} open={assignOpen} onOpenChange={setAssignOpen} onSaved={fetchData} />
+        {canEdit && (
         <Dialog open={addEmployeeOpen} onOpenChange={setAddEmployeeOpen}>
           <DialogTrigger asChild>
             <Button data-testid="add-employee-btn" onClick={openAddEmployeeModal} className="bg-[#0020F8] text-white hover:bg-[#0019C4] gap-2 rounded-xl h-10 px-4">
@@ -390,6 +407,15 @@ export function EmployeesTab({
                     onChange={(e) => setNewEmployee({ ...newEmployee, position: e.target.value })}
                   />
                 </div>
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold text-slate-600">Reporting Manager *</Label>
+                <Select value={newEmployee.reporting_manager_id ? String(newEmployee.reporting_manager_id) : ""} onValueChange={(value) => setNewEmployee({ ...newEmployee, reporting_manager_id: parseInt(value) })}>
+                  <SelectTrigger data-testid="add-reporting-manager" className="rounded-xl h-11"><SelectValue placeholder="Select reporting manager" /></SelectTrigger>
+                  <SelectContent>
+                    {managers.map(m => <SelectItem key={m.id} value={String(m.id)}>{m.name} ({m.role.charAt(0).toUpperCase() + m.role.slice(1)})</SelectItem>)}
+                  </SelectContent>
+                </Select>
               </div>
               <div className="space-y-1.5">
                 <Label className="text-xs font-semibold text-slate-600">Role</Label>
@@ -794,7 +820,7 @@ export function EmployeesTab({
               </Select>
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs font-semibold text-slate-600">Reporting Manager</Label>
+              <Label className="text-xs font-semibold text-slate-600">Reporting Manager{editForm.role !== "admin" ? " *" : ""}</Label>
               <Select
                 value={editForm.reporting_manager_id ? String(editForm.reporting_manager_id) : "none"}
                 onValueChange={(value) => setEditForm({ ...editForm, reporting_manager_id: value === "none" ? null : parseInt(value) })}

@@ -388,6 +388,16 @@ async def init_database():
                 )
             """)
             await cur.execute("""
+                CREATE TABLE IF NOT EXISTS approval_limits (
+                    user_id INT NOT NULL PRIMARY KEY,
+                    leave_days DECIMAL(5,1) NULL,
+                    wfh_days DECIMAL(5,1) NULL,
+                    permission_hours DECIMAL(5,1) NULL,
+                    set_by INT,
+                    updated_at VARCHAR(64)
+                )
+            """)
+            await cur.execute("""
                 CREATE TABLE IF NOT EXISTS vault_items (
                     id INT AUTO_INCREMENT PRIMARY KEY,
                     title VARCHAR(200) NOT NULL,
@@ -581,6 +591,17 @@ async def startup():
                 logger.info("Added granted_by column to user_permissions")
             except Exception as e:
                 logger.warning(f"Could not add granted_by to user_permissions: {e}")
+
+        # Migration: two-step approval (reporting manager, then admin)
+        for table in ("leave_requests", "wfh_requests", "permissions"):
+            for column in ("manager_approved_by VARCHAR(255)", "manager_approved_at VARCHAR(64)"):
+                try:
+                    await execute_query(f"SELECT {column.split()[0]} FROM {table} LIMIT 1", fetch_one=True)
+                except Exception:
+                    try:
+                        await execute_query(f"ALTER TABLE {table} ADD COLUMN {column} DEFAULT NULL")
+                    except Exception as e:
+                        logger.warning(f"Could not add {column} to {table}: {e}")
 
         # Migration: vault editors (employees allowed to add credentials and manage the ones they create)
         for table, column, ddl in (("users", "vault_editor", "TINYINT(1) DEFAULT 0"), ("vault_items", "owner_id", "INT DEFAULT NULL")):

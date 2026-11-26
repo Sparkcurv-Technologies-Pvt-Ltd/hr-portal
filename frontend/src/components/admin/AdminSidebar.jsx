@@ -21,9 +21,9 @@ const allNavItems = [
   { id: "payroll", label: "Payroll", icon: CurrencyDollar, adminOnly: true, section: "People & Pay" },
   { id: "finance", label: "Income & Expense", icon: Wallet, adminOnly: true, section: "People & Pay" },
   { id: "change-requests", label: "Change Requests", icon: GitPullRequest, section: "Requests & Time" },
-  { id: "leaves", label: "Leave Requests", icon: CalendarCheck, section: "Requests & Time" },
-  { id: "wfh", label: "WFH Requests", icon: Laptop, section: "Requests & Time" },
-  { id: "permissions", label: "Permissions", icon: Timer, section: "Requests & Time" },
+  { id: "leaves", label: "Leave Requests", icon: CalendarCheck, section: "Requests & Time", adminOrManager: true },
+  { id: "wfh", label: "WFH Requests", icon: Laptop, section: "Requests & Time", adminOrManager: true },
+  { id: "permissions", label: "Permissions", icon: Timer, section: "Requests & Time", adminOrManager: true },
   { id: "attendance", label: "Attendance", icon: Clock, section: "Requests & Time" },
   { id: "org-chart", label: "Worker Tree", icon: TreeStructure, adminOnly: true, section: "Company" },
   { id: "holidays", label: "Holidays", icon: CalendarStar, section: "Company" },
@@ -49,6 +49,7 @@ export function AdminSidebar({
     if (item.clientMgmt) return isAdmin || !!user?.client_mgmt?.access;
     if (item.managerOnly) return isManager;
     if (isAdmin) return true;
+    if (item.adminOrManager) return isManager;
     if (item.id === "holidays") return true; // viewing holidays is open to everyone
     if (moduleKeys.has(item.id)) return canDo(user, item.id, "view");
     return !item.adminOnly;

@@ -3,17 +3,16 @@ import { toast } from "sonner";
 import { format } from "date-fns";
 import { Check, X, Clock } from "@phosphor-icons/react";
 import { getStatusBadge } from "@/components/common/StatusBadge";
-import { usePermissions } from "@/hooks/usePermissions";
+import { approvalStageText } from "@/lib/approval";
 
 const APPROVE_BTN = "h-8 w-8 p-0 rounded-lg border bg-[var(--badge-green-bg)] text-[color:var(--badge-green-text)] border-[color:var(--badge-green-border)] hover:bg-[#16A34A] hover:text-white hover:border-[#16A34A]";
 const REJECT_BTN = "h-8 w-8 p-0 rounded-lg border bg-[var(--badge-red-bg)] text-[color:var(--badge-red-text)] border-[color:var(--badge-red-border)] hover:bg-[#DC2626] hover:text-white hover:border-[#DC2626]";
 
 export function PermissionRequestsTab({ api, permissionRequests, fetchData }) {
-  const { can } = usePermissions();
   const handlePermissionAction = async (permissionId, action) => {
     try {
-      await api.put(`/admin/permissions/${permissionId}?action=${action}`);
-      toast.success(`Permission request ${action}d`);
+      const { data } = await api.put(`/admin/permissions/${permissionId}?action=${action}`);
+      toast.success(data?.message || `Permission request ${action}d`);
       fetchData();
     } catch (error) {
       toast.error(error.response?.data?.detail || "Failed to process permission request");
@@ -76,10 +75,14 @@ export function PermissionRequestsTab({ api, permissionRequests, fetchData }) {
                   <td className="table-cell"><span className="chip tone-violet">{perm.duration_minutes} min</span></td>
                   <td className="table-cell font-medium whitespace-nowrap" style={{ color: "var(--text-secondary)" }}>{format(new Date(perm.date), "MMM d, yyyy")}</td>
                   <td className="table-cell max-w-xs truncate" style={{ color: "var(--text-muted)" }}>{perm.reason}</td>
-                  <td className="table-cell">{getStatusBadge(perm.status)}</td>
                   <td className="table-cell">
-                    {perm.status === "pending" && can("permissions", "edit") && (
+                    {getStatusBadge(perm.status)}
+                    {approvalStageText(perm) && <p className="text-xs mt-1" style={{ color: "var(--text-muted)" }}>{approvalStageText(perm)}</p>}
+                  </td>
+                  <td className="table-cell">
+                    {(perm.can_approve || perm.can_reject) && (
                       <div className="flex items-center gap-1.5">
+                        {perm.can_approve && (
                         <Button
                           data-testid={`approve-permission-${perm.id}`}
                           size="sm"
@@ -90,6 +93,8 @@ export function PermissionRequestsTab({ api, permissionRequests, fetchData }) {
                         >
                           <Check className="h-4 w-4" weight="bold" />
                         </Button>
+                        )}
+                        {perm.can_reject && (
                         <Button
                           data-testid={`reject-permission-${perm.id}`}
                           size="sm"
@@ -100,6 +105,7 @@ export function PermissionRequestsTab({ api, permissionRequests, fetchData }) {
                         >
                           <X className="h-4 w-4" weight="bold" />
                         </Button>
+                        )}
                       </div>
                     )}
                     {perm.status !== "pending" && perm.reviewed_by && (

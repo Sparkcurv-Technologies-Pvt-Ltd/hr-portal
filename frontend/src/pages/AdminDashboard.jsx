@@ -193,12 +193,12 @@ export default function AdminDashboard() {
         )}
 
         {/* Leave Requests Tab */}
-        {activeTab === "leaves" && can("leaves") && (
+        {activeTab === "leaves" && (isAdmin || isManager) && (
           <LeaveRequestsTab api={api} leaveRequests={leaveRequests} fetchData={fetchData} />
         )}
 
         {/* WFH Requests Tab */}
-        {activeTab === "wfh" && can("wfh") && (
+        {activeTab === "wfh" && (isAdmin || isManager) && (
           <WfhRequestsTab api={api} wfhRequests={wfhRequests} fetchData={fetchData} />
         )}
 
@@ -229,7 +229,7 @@ export default function AdminDashboard() {
         )}
 
         {/* Permissions Tab */}
-        {activeTab === "permissions" && can("permissions") && (
+        {activeTab === "permissions" && (isAdmin || isManager) && (
           <PermissionRequestsTab api={api} permissionRequests={permissionRequests} fetchData={fetchData} />
         )}
 

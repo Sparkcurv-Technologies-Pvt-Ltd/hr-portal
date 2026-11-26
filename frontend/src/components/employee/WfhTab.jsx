@@ -1,3 +1,4 @@
+import { approvalStageText } from "@/lib/approval";
 import { useState } from "react";
 import { holidayDateSet, isOffDay } from "@/lib/workdays";
 import { Button } from "@/components/ui/button";
@@ -150,6 +151,7 @@ export function WfhTab({
                   <td className="table-cell max-w-[280px] truncate">{req.reason}</td>
                   <td className="table-cell">
                     <StatusPill status={req.status} />
+                    {approvalStageText(req) && <p className="text-xs mt-1 text-slate-500">{approvalStageText(req)}</p>}
                   </td>
                   <td className="table-cell">{req.reviewed_by || "-"}</td>
                   <td className="table-cell text-right">

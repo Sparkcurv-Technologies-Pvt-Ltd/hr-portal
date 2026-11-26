@@ -57,6 +57,7 @@ export default function EmployeeDashboard() {
   });
 
   const isManagerRole = user?.role === "manager";
+  const approves = isManagerRole || !!user?.has_reports;   // someone's Reporting Manager
 
   return (
     <div className="min-h-screen transition-colors duration-200" style={{ background: 'var(--bg-page)' }}>
@@ -168,13 +169,13 @@ export default function EmployeeDashboard() {
         {activeTab === "team" && isManagerRole && (
           <ManagerTeamTab api={api} />
         )}
-        {activeTab === "team-requests" && isManagerRole && (
+        {activeTab === "team-requests" && approves && (
           <ManagerRequestsTab api={api} />
         )}
         {activeTab === "team-attendance" && isManagerRole && (
           <ManagerAttendanceTab api={api} />
         )}
-        {activeTab === "team-leave-wfh" && isManagerRole && (
+        {activeTab === "team-leave-wfh" && approves && (
           <ManagerLeaveWfhTab api={api} />
         )}
         </div>

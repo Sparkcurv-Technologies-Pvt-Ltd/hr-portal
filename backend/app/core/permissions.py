@@ -12,7 +12,7 @@ from app.db import execute_query
 
 
 MODULES = [
-    "employees", "payroll", "finance", "leaves", "wfh", "permissions",
+    "employees", "payroll", "finance",
     "change-requests", "attendance", "org-chart", "policy", "holidays", "projects", "sales", "accounts",
     "vault",
 ]
