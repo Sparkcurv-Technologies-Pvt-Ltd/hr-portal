@@ -204,10 +204,20 @@ async def delete_activity(aid: int, request: Request):
 
 # ---------- import the Sales CRM workbook ----------
 
+@client_mgmt_router.get("/import/unassigned")
+async def import_unassigned(request: Request):
+    """Imported BDR names that matched no portal user (with row counts), so a manager can assign them."""
+    return await cm_import.unassigned_labels(await _ctx(request))
+
+@client_mgmt_router.post("/import/assign")
+async def import_assign(request: Request, label: str, owner_id: int):
+    return await cm_import.assign_label(await _ctx(request), label, owner_id)
+
+
 @client_mgmt_router.post("/import")
 async def import_workbook(request: Request, file: UploadFile = File(...), apply: bool = False, sheets: str = ""):
     """Upload the Sales CRM workbook (.xlsx) or one sheet (.csv). ``apply=false`` previews what would be created / skipped; ``apply=true`` writes it (re-running skips what exists).
-    ``sheets`` limits the import to those sheet names (comma separated). Managers only."""
+    ``sheets`` limits the import to those sheet names (comma separated). Managers import for everyone; Sales-role people (BDRs) import their own data."""
     data = await file.read(cm_import.MAX_BYTES + 1)
     only = [x.strip() for x in sheets.split(",") if x.strip()] or None
     return await cm_import.import_workbook(await _ctx(request), file.filename or "file", data, apply, only)

@@ -810,26 +810,23 @@ def test_alerts_aging_and_dashboard_follow_access(client, people):
 
 
 
-def test_only_superadmin_grants_give_management_access(client, people):
+def test_only_admin_grants_give_management_access(client, people):
     c = client
-    # a manager (team lead) with a grant from a non-superadmin admin gets nothing; the same grant from the superadmin counts
-    from app.core.config import SUPERADMIN_EMAILS
-    other_admin = db(c, "SELECT id, email FROM users WHERE role = 'admin' ORDER BY id", fetch_all=True)
-    other = next((a for a in other_admin if a["email"].lower() not in SUPERADMIN_EMAILS), None)
     lead = _mk_user(c, "teamlead", "manager")
-    if other:
-        db(c, "INSERT INTO user_permissions (user_id, module, can_view, can_edit, can_delete, granted_by) VALUES (%s, 'employees', 1, 0, 0, %s)", (lead["id"], other["id"]))
-        as_(c, lead)
-        me = c.get("/api/auth/me").json()
-        assert me["module_permissions"] == {}                                  # not shown the Management Panel, no module access
-        db(c, "DELETE FROM user_permissions WHERE user_id = %s", (lead["id"],))
-    db(c, "INSERT INTO user_permissions (user_id, module, can_view, can_edit, can_delete, granted_by) VALUES (%s, 'employees', 1, 0, 0, %s)", (lead["id"], _superadmin_id(c)))
+    sql = "INSERT INTO user_permissions (user_id, module, can_view, can_edit, can_delete, granted_by) VALUES (%s, 'employees', 1, 0, 0, %s)"
+    # a grant recorded against a non-admin counts for nothing
+    db(c, sql, (lead["id"], people["plain"]["id"]))
+    as_(c, lead)
+    assert c.get("/api/auth/me").json()["module_permissions"] == {}
+    db(c, "DELETE FROM user_permissions WHERE user_id = %s", (lead["id"],))
+    # any admin can give it, to one person
+    as_(c, people["admin"])
+    r = c.put(f"/api/admin/employees/{lead['id']}/permissions", json={"employees": {"view": True}})
+    assert r.status_code == 200, r.text
     as_(c, lead)
     assert c.get("/api/auth/me").json()["module_permissions"]["employees"]["view"] is True
-    # only a superadmin may hand out access
-    from app.core.permissions import can_grant
-    assert can_grant({"role": "admin", "email": sorted(SUPERADMIN_EMAILS)[0]}, "manager") and can_grant({"role": "admin", "email": sorted(SUPERADMIN_EMAILS)[0]}, "employee")
-    assert not can_grant({"role": "admin", "email": "someone-else@example.com"}, "manager") and not can_grant({"role": "admin", "email": "someone-else@example.com"}, "employee")
+    # nobody else can
+    assert c.put(f"/api/admin/employees/{people['plain']['id']}/permissions", json={"employees": {"view": True}}).status_code == 403
 
 
 
@@ -1294,7 +1291,7 @@ def test_import_the_sales_crm_workbook_is_previewable_idempotent_and_tolerant(cl
     by = {s["sheet"]: s for s in done["sheets"]}
     assert by["Accounts"]["created"] == 2 and by["Opportunities"]["created"] == 2 and by["Follow-ups"]["created"] == 1 and by["Activity Log"]["created"] == 2 and by["Activity Log"]["skipped"] == 2
     acc = db(c, "SELECT * FROM clients WHERE name = %s", (co1,), fetch_one=True)
-    assert acc["code"].startswith("A-") and acc["industry"] == "Construction" and acc["location"] == "Coimbatore" and acc["created_at"].startswith("2026-09-02") and acc["owner_label"] == "Sales"
+    assert acc["code"].startswith("A-") and acc["industry"] == "Construction" and acc["location"] == "Coimbatore" and acc["created_at"].startswith("2026-09-02") and acc["owner_label"] is None
     assert db(c, "SELECT industry, account_type FROM clients WHERE name = %s", (co2,), fetch_one=True) == {"industry": "Other", "account_type": "Active Client"}     # unknown industry -> Other
     leads = db(c, "SELECT * FROM leads WHERE company_name LIKE %s ORDER BY id", (f"%{u}%",), fetch_all=True)
     assert len(leads) == 2
@@ -1318,7 +1315,8 @@ def test_import_the_sales_crm_workbook_is_previewable_idempotent_and_tolerant(cl
     # a BDR sees what was assigned to them; the manager imported the rest
     as_(c, people["sales_a"])
     assert any(o["opp_name"] == f"{co1} - Aug 26" for o in c.get(f"{R}/opportunities").json())
-    assert c.post(f"{R}/import", files={"file": ("x.xlsx", wb, "application/octet-stream")}).status_code == 403                   # managers only
+    as_(c, people["sales_view"])
+    assert c.post(f"{R}/import", files={"file": ("x.xlsx", wb, "application/octet-stream")}).status_code == 403                   # viewers can't import
     as_(c, people["mgr"])
     assert c.post(f"{R}/import", files={"file": ("x.txt", b"hello", "text/plain")}).status_code == 400
     assert c.post(f"{R}/import", files={"file": ("x.xlsx", b"not a workbook", "application/octet-stream")}).status_code == 400
@@ -1389,3 +1387,65 @@ def test_cadence_automation_schedules_the_next_touch_and_conversion_starts_the_c
     assert ls["lead_statuses"] == ["New", "Contacted", "Working", "Qualified", "Unqualified", "Converted"] and ls["cadence"][0] == "Email 1" and ls["opportunity_stages"][0] == {"stage": "Discovery", "probability": 10}
     ov = c.get(f"{R}/dashboard").json()["crm"]
     assert len(ov["activity_14d"]) == 14 and ov["activity_14d"][-1]["date"] == _date.today().isoformat() and ov["due_followups"] >= 0
+
+
+def test_each_bdr_keeps_their_own_imported_data_and_unmatched_names_can_be_assigned(client, people):
+    c = client
+    u = uniq()
+    company, phone = f"ZZCM Shared Builders {u}", f"9{u.zfill(9)[-9:]}"
+    head = ["Lead ID", "Company Name", "Contact Person", "Phone", "Email", "Location", "Lead Source", "Lead Status", "Date Added", "BDR Name", "Converted to Opportunity?", "Interested In / Notes", "Next Action"]
+    row = lambda bdr, note: ["L-1", company, None, phone, None, "Chennai", "Cold Call", "Contacted", "2026-08-01", bdr, None, note, None]   # noqa: E731
+    wb = _workbook({
+        "Leads": [["LEADS"], head, row("ZZCM sales-a", "Anu's call")],                                   # a plain sheet: the BDR column decides
+        "ZZCM sales-b Leads": [["LEADS"], head, row("Sales", "Wincy's call"), row("", "no BDR either")],     # a BDR's own sheet: "Sales" / blank mean the sheet's BDR
+        "ZZCMGhost Leads": [["LEADS"], head, row("Sales", "ghost call")],                                  # a BDR that is not a portal user (yet)
+    })
+    as_(c, people["mgr"])
+    post = lambda apply: c.post(f"{R}/import", params={"apply": apply}, files={"file": ("w.xlsx", wb, "application/octet-stream")}).json()   # noqa: E731
+    by = {s["sheet"]: s for s in post(False)["sheets"]}
+    assert by["ZZCM sales-b Leads"]["bdr"] == "ZZCM sales-b" and by["ZZCM sales-b Leads"]["unmatched_bdrs"] == [] and by["Leads"]["bdr"] is None
+    assert by["ZZCMGhost Leads"]["unmatched_bdrs"] == ["ZZCMGhost"]
+    assert (by["Leads"]["created"], by["ZZCM sales-b Leads"]["created"], by["ZZCM sales-b Leads"]["skipped"], by["ZZCMGhost Leads"]["created"]) == (1, 1, 1, 1)     # same company + phone for different BDRs are separate leads; a repeat inside one sheet is not
+    assert post(True)
+    mine = {r["id"]: r for r in db(c, "SELECT id, owner_id, bdr_label, interested_in FROM leads WHERE company_name = %s", (company,), fetch_all=True)}
+    assert len(mine) == 3
+    owners = {r["interested_in"]: (r["owner_id"], r["bdr_label"]) for r in mine.values()}
+    assert owners["Anu's call"] == (people["sales_a"]["id"], None) and owners["Wincy's call"] == (people["sales_b"]["id"], None) and owners["ghost call"] == (None, "ZZCMGhost")
+    # separate data: each BDR sees only their own; the manager sees all; nobody sees the unassigned one but managers
+    for who, expect in (("sales_a", {"Anu's call"}), ("sales_b", {"Wincy's call"}), ("mgr", {"Anu's call", "Wincy's call", "ghost call"})):
+        as_(c, people[who])
+        assert {l["interested_in"] for l in c.get(f"{R}/leads", params={"q": company}).json()} == expect, who
+    # unmatched names are listed and can be handed to a person (managers only); afterwards a re-import creates nothing
+    as_(c, people["sales_a"])
+    assert c.get(f"{R}/import/unassigned").status_code == 403 and c.post(f"{R}/import/assign", params={"label": "ZZCMGhost", "owner_id": people["sales_a"]["id"]}).status_code == 403
+    as_(c, people["mgr"])
+    assert {"label": "ZZCMGhost", "rows": 1} in c.get(f"{R}/import/unassigned").json()
+    r = c.post(f"{R}/import/assign", params={"label": "zzcmghost", "owner_id": people["sales_b"]["id"]})
+    assert r.status_code == 200 and r.json()["assigned"]["leads"] == 1 and c.post(f"{R}/import/assign", params={"label": " ", "owner_id": people["sales_b"]["id"]}).status_code == 400
+    assert not any(o["label"] == "ZZCMGhost" for o in c.get(f"{R}/import/unassigned").json())
+    as_(c, people["sales_b"])
+    assert {l["interested_in"] for l in c.get(f"{R}/leads", params={"q": company}).json()} == {"Wincy's call", "ghost call"}
+    as_(c, people["mgr"])
+    again = {s["sheet"]: s for s in post(True)["sheets"]}
+    assert all(again[n]["created"] == 0 for n in ("Leads", "ZZCM sales-b Leads"))
+
+
+def test_a_bdr_with_sales_edit_can_import_but_only_into_their_own_data(client, people):
+    c = client
+    u = uniq()
+    company = f"ZZCM Own Import {u}"
+    head = ["Lead ID", "Company Name", "Contact Person", "Phone", "Email", "Location", "Lead Source", "Lead Status", "Date Added", "BDR Name", "Converted to Opportunity?", "Interested In / Notes", "Next Action"]
+    wb = _workbook({"ZZCM sales-b Leads": [["LEADS"], head, ["L-1", company, None, f"9{u.zfill(9)[-9:]}", None, "Chennai", "Cold Call", "New", "2026-08-01", "ZZCM sales-b", None, "mine", None]]})   # names another BDR on purpose
+    f = lambda: {"file": ("w.xlsx", wb, "application/octet-stream")}   # noqa: E731
+    as_(c, people["sales_a"])
+    pre = c.post(f"{R}/import", params={"apply": False}, files=f()).json()["sheets"][0]
+    assert pre["bdr"] == "ZZCM sales-a" and pre["created"] == 1 and pre["unmatched_bdrs"] == []
+    assert c.post(f"{R}/import", params={"apply": True}, files=f()).status_code == 200
+    row = db(c, "SELECT owner_id, bdr_label FROM leads WHERE company_name = %s", (company,), fetch_one=True)
+    assert row["owner_id"] == people["sales_a"]["id"] and row["bdr_label"] is None                                      # theirs, not sales-b's
+    assert any(l["company_name"] == company for l in c.get(f"{R}/leads").json())
+    as_(c, people["sales_b"])
+    assert not any(l["company_name"] == company for l in c.get(f"{R}/leads").json())
+    as_(c, people["sales_a"])
+    assert c.post(f"{R}/import", params={"apply": True}, files=f()).json()["sheets"][0]["created"] == 0               # safe to repeat
+    assert c.get(f"{R}/import/unassigned").status_code == 403 and c.post(f"{R}/import/assign", params={"label": "x", "owner_id": people["sales_a"]["id"]}).status_code == 403   # re-assigning stays a manager's job

@@ -679,8 +679,8 @@ export function EmployeesTab({
                     </Button>
                     )}
 
-                    {/* Management access: only the superadmin can grant it (managers and employees) */}
-                    {isAdminUser && (emp.role === "manager" || emp.role === "employee") && user?.is_superadmin && (
+                    {/* Management access: admins grant it per person (managers and employees) */}
+                    {isAdminUser && (emp.role === "manager" || emp.role === "employee") && (
                       <Button
                         data-testid={`access-btn-${emp.id}`}
                         variant="ghost"

@@ -15,9 +15,10 @@ export const PERMISSION_MODULES = [
   { key: "projects", label: "Projects & Tasks" },
   { key: "sales", label: "Sales & Clients" },
   { key: "accounts", label: "Client Accounts" },
+  { key: "vault", label: "Vault" },
 ];
 // Modules with their own page outside the Management panel (a grant on them doesn't open the panel)
-const OWN_PAGE_MODULES = ["projects", "sales", "accounts"];
+const OWN_PAGE_MODULES = ["projects", "sales", "accounts", "vault"];
 
 export const PERMISSION_ACTIONS = ["view", "edit", "delete"];
 
@@ -33,7 +34,7 @@ export function toggleAction(perm, action) {
 }
 
 // Roles that can hold management modules (nothing by default). The backend only reports grants
-// that count: only those a superadmin made.
+// that count: only those an admin made.
 export const GRANTABLE_ROLES = ["manager", "employee"];
 
 // Admins can do everything; others need the flag an admin saved in user.module_permissions.
@@ -48,7 +49,12 @@ export function canDo(user, module, action = "view") {
   return !!perm[action];
 }
 
+// The management modules this user can open (those without their own page)
+export function managementModules(user) {
+  return PERMISSION_MODULES.filter(m => !OWN_PAGE_MODULES.includes(m.key) && canDo(user, m.key, "view"));
+}
+
 // True when the user can open at least one management module (non-admins an admin granted access)
 export function hasAnyModuleAccess(user) {
-  return PERMISSION_MODULES.some(m => !OWN_PAGE_MODULES.includes(m.key) && canDo(user, m.key, "view"));
+  return managementModules(user).length > 0;
 }

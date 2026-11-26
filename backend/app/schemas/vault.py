@@ -32,7 +32,3 @@ class VaultItemUpdate(BaseModel):
 
 class VaultSharesUpdate(BaseModel):
     shares: List[VaultShare] = []
-
-
-class VaultEditorsUpdate(BaseModel):
-    user_ids: List[str] = []

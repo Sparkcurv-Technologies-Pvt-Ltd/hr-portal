@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { toast } from "sonner";
-import { SheetGrid, XL_CSS } from "./SheetGrid";
+import { SheetGrid, SheetTitle, XL_CSS } from "./SheetGrid";
 import { useSheet } from "./useSheet";
 import { useList, canEditRow } from "../data";
 import { ACTIVITY_TYPES, OUTCOMES, TONES, apiError, todayStr } from "../constants";
@@ -45,7 +45,7 @@ export function FollowupsSheet({ api, user, level, bdr, refreshKey, search, onCh
     { key: "notes", label: "Notes", width: 260, group: "Overall" },
   ], [withoutCadence]);
   return (
-    <SheetGrid columns={columns} rows={rows} loading={loading} search={search} canEditRow={mine} onCellSave={save} freeze={1} maxHeight="calc(100vh - 330px)"
+    <SheetGrid title="FOLLOW-UP CADENCE TRACKER" subtitle="Standard cadence per opportunity: Email 1 → Call 1 → Email 2 → Call 2 → Email 3 → Call 3 → Email 4 → Call 4 → Email 5 → Call 5. Fill the Date once the touch happens; set Outcome from the dropdown." columns={columns} rows={rows} loading={loading} search={search} canEditRow={mine} onCellSave={save} freeze={1} maxHeight="calc(100vh - 330px)"
       empty="No follow-up cadences yet. Convert a lead (it starts automatically) or pick an opportunity in the green row."
       canDeleteRow={mine} onDelete={r => window.confirm(`Delete the cadence for ${r.company_name}?`) && run(() => api.delete(`/client-mgmt/followups/${r.id}`), "Deleted")}
       newRow={{ canAdd: level === "mgr" || level === "sales", fields: ["company_name"], onCreate: create, placeholder: "" }} />
@@ -70,15 +70,14 @@ export function ActivitySheet({ api, user, level, people, bdr, refreshKey, searc
     { key: "code", label: "Log ID", width: 84, type: "readonly" },
     { key: "log_date", label: "Date", width: 124, type: "date" },
     mgr ? { key: "bdr", label: "BDR Name", width: 120, type: "select", options: personOptions(people), value: r => (r.owner_id == null ? "" : String(r.owner_id)), emptyLabel: "—", filter: "select", sortValue: r => r.bdr || "" } : { key: "bdr", label: "BDR Name", width: 120, type: "readonly" },
-    { key: "company_name", label: "Company Name", width: 240, datalist: "cm-activity-accounts" },
+    { key: "company_name", label: "Company Name", width: 240, suggest: (t) => (accounts || []).filter(a => a.name.toLowerCase().includes(t.toLowerCase())).map(a => a.name) },
     { key: "activity_type", label: "Activity Type", width: 120, type: "select", options: ACTIVITY_TYPES, allowEmpty: false, filter: "select" },
     { key: "outcome", label: "Outcome", width: 130, type: "select", options: OUTCOMES, tone: v => TONES.outcome[v], filter: "select" },
     { key: "notes", label: "Notes", width: 420 },
-  ], [mgr, people]);
+  ], [mgr, people, accounts]);
   return (
     <>
-      <datalist id="cm-activity-accounts">{(accounts || []).map(a => <option key={a.id} value={a.name} />)}</datalist>
-      <SheetGrid columns={columns} rows={rows} loading={loading} search={search} canEditRow={mine} onCellSave={save} freeze={1} empty="Nothing logged yet. Every email and call gets its own row — log it the same day it happens."
+      <SheetGrid title="ACTIVITY LOG" subtitle="Every email and call gets its own row here. This is what the Overview and the daily BDR report count from — log activity the same day it happens." columns={columns} rows={rows} loading={loading} search={search} canEditRow={mine} onCellSave={save} freeze={1} empty="Nothing logged yet. Every email and call gets its own row — log it the same day it happens."
         canDeleteRow={mine} onDelete={r => window.confirm("Delete this activity?") && run(() => api.delete(`/client-mgmt/activity/${r.id}`), "Deleted")}
         newRow={{ canAdd: level === "mgr" || level === "sales", fields: ["log_date", "company_name", "activity_type", "outcome", "notes"], defaults: { log_date: todayStr(), activity_type: "Call", outcome: "Completed" }, required: ["company_name"], onCreate: create, placeholder: "" }} />
     </>
@@ -95,6 +94,7 @@ export function ListsSheet({ api }) {
   return (
     <div className="xl-wrap" data-testid="lists-sheet">
       <style>{XL_CSS}</style>
+      <SheetTitle title="LISTS" subtitle="The dropdown values used on every sheet. After a touch is done the next one is scheduled automatically." />
       <div className="xl-scroll" style={{ maxHeight: "calc(100vh - 290px)" }}>
         <table className="xl-table" style={{ width: cols.length * 160 }}>
           <thead><tr>{cols.map(([h]) => <th key={h} style={{ width: 160, cursor: "default" }}>{h}</th>)}</tr></thead>

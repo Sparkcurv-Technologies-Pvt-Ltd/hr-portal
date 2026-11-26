@@ -3,7 +3,7 @@ import { format } from "date-fns";
 import { toast } from "sonner";
 import {
   LockKey, Plus, MagnifyingGlass, Eye, EyeSlash, Copy, PencilSimple, Trash, UsersThree, ClockCounterClockwise,
-  LinkSimple, User, Key, ArrowsClockwise, ShieldCheck, UserGear
+  LinkSimple, User, Key, ArrowsClockwise, ShieldCheck
 } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -35,12 +35,11 @@ async function copyText(text) {
   }
 }
 
-// Credential vault: admins manage every credential and choose vault editors; editors add credentials and
-// manage the ones they created; other employees see only what's shared with them.
+// Credential vault. Who may open it, add to it or delete from it is set in Role Access (module "vault"); sharing decides which credentials each person sees.
 // Secrets are only fetched on Reveal / Copy (each logged server-side) and hidden again after 30s.
 export function VaultTab({ api, user }) {
   const isAdmin = user?.role === "admin";
-  const canCreate = isAdmin || !!user?.vault_editor;   // admins and vault editors can add credentials
+  const canCreate = isAdmin || !!user?.vault_editor;   // admins, and people given Create on Vault in Role Access
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -59,8 +58,6 @@ export function VaultTab({ api, user }) {
   const [shareItem, setShareItem] = useState(null);  // item whose sharing is being edited
   const [auditOpen, setAuditOpen] = useState(false);
   const [audit, setAudit] = useState([]);
-  const [editorsOpen, setEditorsOpen] = useState(false);
-  const [editorIds, setEditorIds] = useState({});      // user_id -> true (admin's editor picker)
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -198,24 +195,6 @@ export function VaultTab({ api, user }) {
     }
   };
 
-  const openEditors = () => {
-    setEditorIds(Object.fromEntries(employees.filter(e => e.vault_editor).map(e => [e.id, true])));
-    setEditorsOpen(true);
-  };
-  const saveEditors = async () => {
-    setSaving(true);
-    try {
-      const { data } = await api.put("/vault/editors", { user_ids: Object.keys(editorIds).filter(id => editorIds[id]) });
-      toast.success(data?.editors?.length ? `Vault editors: ${data.editors.join(", ")}` : "No vault editors");
-      setEditorsOpen(false);
-      loadPeople();
-    } catch (e) {
-      toast.error(e.response?.data?.detail || "Failed to update editors");
-    } finally {
-      setSaving(false);
-    }
-  };
-
   const openAudit = async () => {
     setAuditOpen(true);
     try {
@@ -237,6 +216,7 @@ export function VaultTab({ api, user }) {
             <div className="min-w-0 flex-1">
               <p className="text-sm font-semibold truncate" style={{ color: 'var(--text-primary)' }}>{emp.name}</p>
               <p className="text-[11px] truncate" style={{ color: 'var(--text-subtle)' }}>{emp.department || emp.email}</p>
+              {!emp.has_access && <p className="text-[11px] font-semibold text-amber-700" data-testid={`vault-noaccess-${emp.id}`}>Needs Vault access in Role Access</p>}
             </div>
             <div className="inline-flex p-0.5 rounded-lg" style={{ background: 'var(--surface-elevated)', border: '1px solid var(--border-color)' }}>
               {["none", "view", "edit"].map(opt => (
@@ -267,9 +247,9 @@ export function VaultTab({ api, user }) {
           <h1 className="text-3xl font-bold text-slate-900 font-['Outfit'] tracking-tight">Vault</h1>
           <p className="text-slate-500 mt-1 text-sm">
             {isAdmin
-              ? "Company credentials, encrypted and shared only with the people who need them"
+              ? "Company credentials, encrypted and shared only with the people who need them. Give people access in Role Access."
               : canCreate
-                ? "You're a vault editor: add credentials and manage the ones you created"
+                ? "Add credentials and manage the ones you created"
                 : "Credentials shared with you"}
           </p>
         </div>
@@ -277,9 +257,6 @@ export function VaultTab({ api, user }) {
           <div className="flex flex-wrap gap-2">
             {isAdmin && (
               <>
-                <Button variant="outline" className="rounded-xl" onClick={openEditors} data-testid="vault-editors-btn">
-                  <UserGear className="h-4 w-4 mr-1.5" /> Editors
-                </Button>
                 <Button variant="outline" className="rounded-xl" onClick={openAudit} data-testid="vault-audit-btn">
                   <ClockCounterClockwise className="h-4 w-4 mr-1.5" /> Activity log
                 </Button>
@@ -355,7 +332,7 @@ export function VaultTab({ api, user }) {
                       <Button variant="ghost" size="sm" title="Edit" onClick={() => openEdit(item)} className="h-8 w-8 p-0 text-slate-400 hover:text-[#0020F8] hover:bg-blue-50" data-testid={`vault-edit-${item.id}`}>
                         <PencilSimple className="h-4 w-4" />
                       </Button>
-                      {manages && (
+                      {item.can_delete && (
                         <Button variant="ghost" size="sm" title="Delete" onClick={() => handleDelete(item)} className="h-8 w-8 p-0 text-slate-400 hover:text-red-600 hover:bg-red-50" data-testid={`vault-delete-${item.id}`}>
                           <Trash className="h-4 w-4" />
                         </Button>
@@ -500,44 +477,6 @@ export function VaultTab({ api, user }) {
             <Button variant="outline" className="rounded-xl" onClick={() => setShareItem(null)}>Cancel</Button>
             <Button data-testid="vault-share-save" onClick={saveShares} disabled={saving} className="rounded-xl bg-[#0020F8] hover:bg-[#0019C4] text-white">
               {saving ? "Saving…" : "Save sharing"}
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
-
-      {/* Vault editors (admin) */}
-      <Dialog open={editorsOpen} onOpenChange={setEditorsOpen}>
-        <DialogContent className="sm:max-w-lg rounded-2xl" data-testid="vault-editors-dialog">
-          <DialogHeader>
-            <DialogTitle className="font-['Outfit']">Vault editors</DialogTitle>
-          </DialogHeader>
-          <p className="text-sm -mt-1" style={{ color: 'var(--text-muted)' }}>
-            Editors can add credentials and manage (edit, share, delete) the ones they add. They only see other credentials when those are shared with them.
-          </p>
-          <div className="rounded-xl border max-h-72 overflow-y-auto" style={{ borderColor: 'var(--border-color)' }}>
-            {employees.length === 0 && <p className="text-sm p-4 text-center" style={{ color: 'var(--text-muted)' }}>No employees yet</p>}
-            {employees.map(emp => (
-              <label key={emp.id} className="flex items-center gap-3 px-3 py-2.5 border-b last:border-b-0 cursor-pointer" style={{ borderColor: 'var(--border-subtle)' }}>
-                <Avatar url={emp.avatar_url} name={emp.name} size="h-8 w-8" textSize="text-[11px]" />
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-semibold truncate" style={{ color: 'var(--text-primary)' }}>{emp.name}</p>
-                  <p className="text-[11px] truncate" style={{ color: 'var(--text-subtle)' }}>{emp.department || emp.email}</p>
-                </div>
-                <input
-                  type="checkbox"
-                  data-testid={`vault-editor-${emp.id}`}
-                  checked={!!editorIds[emp.id]}
-                  onChange={e => setEditorIds(prev => ({ ...prev, [emp.id]: e.target.checked }))}
-                  className="h-4 w-4 cursor-pointer"
-                  style={{ accentColor: 'var(--brand-primary)' }}
-                />
-              </label>
-            ))}
-          </div>
-          <div className="flex justify-end gap-2 pt-1">
-            <Button variant="outline" className="rounded-xl" onClick={() => setEditorsOpen(false)}>Cancel</Button>
-            <Button data-testid="vault-editors-save" onClick={saveEditors} disabled={saving} className="rounded-xl bg-[#0020F8] hover:bg-[#0019C4] text-white">
-              {saving ? "Saving…" : "Save editors"}
             </Button>
           </div>
         </DialogContent>

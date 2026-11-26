@@ -30,7 +30,8 @@ export function ClientMgmtTab({ api, user }) {
   const [view, setView] = useState("dashboard");
   const [people, setPeople] = useState([]);
   const [bdr, setBdr] = useState("");
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState("");           // what the sheets filter on (follows the box after a short pause, so typing stays smooth)
+  const [searchText, setSearchText] = useState("");
   const [oppId, setOppId] = useState(null);
   const [contractId, setContractId] = useState(null);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -44,7 +45,8 @@ export function ClientMgmtTab({ api, user }) {
     const load = () => api.get("/client-mgmt/badges", { params: bdr ? { owner_id: bdr } : {} }).then(r => setBadges(r.data)).catch(() => {});
     load(); const t = setInterval(load, 60000); return () => clearInterval(t);
   }, [api, level, bdr, refreshKey]);
-  useEffect(() => { setSearch(""); }, [view]);
+  useEffect(() => { setSearch(""); setSearchText(""); }, [view]);
+  useEffect(() => { const t = setTimeout(() => setSearch(searchText), 300); return () => clearTimeout(t); }, [searchText]);
 
   const onAlert = (a) => {
     if (a.followup_id) return setView("followups");
@@ -58,7 +60,7 @@ export function ClientMgmtTab({ api, user }) {
   const common = { api, user, level, people, bdr, refreshKey, search, onChanged: bump, openOpp: setOppId };
   const badge = (k) => (k === "followups" ? badges.due_followups : k === "leads" ? badges.new_leads : 0);
   const Tab = ({ k, l, color }) => (
-    <button role="tab" aria-selected={view === k} onClick={() => setView(k)} data-testid={`cm-view-${k}`} className="relative px-3.5 py-2.5 text-sm whitespace-nowrap flex items-center gap-1.5 -mb-px"
+    <button role="tab" aria-selected={view === k} onClick={() => setView(k)} data-testid={`cm-view-${k}`} className="relative px-3.5 py-2.5 text-sm whitespace-nowrap flex items-center gap-1.5 -mb-px shrink-0"
       style={{ fontWeight: view === k ? 700 : 500, color: view === k ? "var(--text-primary)" : "var(--text-muted)", borderBottom: `2px solid ${view === k ? color : "transparent"}` }}>
       {l}{badge(k) > 0 && <span className="rounded-full text-[10px] font-bold px-1.5 text-white" style={{ background: k === "followups" ? "#DC2626" : "#2563EB" }} data-testid={`badge-${k}`}>{badge(k)}</span>}
     </button>
@@ -67,20 +69,20 @@ export function ClientMgmtTab({ api, user }) {
 
   return (
     <div className="space-y-4" data-testid="client-mgmt-tab">
-      <div className="flex flex-wrap items-stretch" style={{ borderBottom: "1px solid var(--border-color)" }} role="tablist" data-testid="cm-views" aria-label="Client management sections">
+      <div className="flex flex-nowrap sm:flex-wrap items-stretch overflow-x-auto sm:overflow-visible" style={{ borderBottom: "1px solid var(--border-color)" }} role="tablist" data-testid="cm-views" aria-label="Client management sections">
         {crm.map(([k, l, c]) => <Tab key={k} k={k} l={l} color={c} />)}
         {sale.length > 0 && <span className="self-center text-[10px] font-bold uppercase tracking-wide px-3 whitespace-nowrap" style={{ color: "var(--text-subtle)" }}>After the sale ›</span>}
         {sale.map(([k, l, c]) => <Tab key={k} k={k} l={l} color={c} />)}
       </div>
 
       <div className="flex flex-wrap items-center gap-2" data-testid="cm-toolbar">
-        {isCrm && <div className="relative"><MagnifyingGlass className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" /><Input className="h-9 pl-9 w-60" placeholder="Search" value={search} onChange={e => setSearch(e.target.value)} data-testid="sheet-search" /></div>}
+        {isCrm && <div className="relative"><MagnifyingGlass className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" /><Input className="h-9 pl-9 w-60" placeholder="Search" value={searchText} onChange={e => setSearchText(e.target.value)} data-testid="sheet-search" /></div>}
         {level && level !== "sales" && ["dashboard", "leads", "accounts", "opportunities", "followups", "activity"].includes(view) && (
           <label className="inline-flex items-center gap-2 text-sm" style={{ color: "var(--text-muted)" }}>BDR <select className="h-9 rounded-lg border px-2.5 text-sm bg-white" value={bdr} onChange={e => setBdr(e.target.value)} data-testid="bdr-filter"><option value="">All BDRs</option>{people.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>)}
         <div className="ml-auto flex flex-wrap gap-2">
           {isCrm && REPORT[view] && <Button size="sm" variant="outline" className="h-9 rounded-lg" onClick={exportSheet} data-testid="export-sheet"><DownloadSimple className="h-4 w-4 mr-1.5" /> Export CSV</Button>}
           {level && <Button size="sm" variant="outline" className="h-9 rounded-lg" onClick={() => setWebForm(true)} data-testid="web-form-link"><LinkIcon className="h-4 w-4 mr-1.5" /> Web form link</Button>}
-          {level === "mgr" && <Button size="sm" variant="outline" className="h-9 rounded-lg" onClick={() => setImporting(true)} data-testid="import-workbook"><UploadSimple className="h-4 w-4 mr-1.5" /> Import workbook</Button>}
+          {(level === "mgr" || level === "sales") && <Button size="sm" variant="outline" className="h-9 rounded-lg" onClick={() => setImporting(true)} data-testid="import-workbook"><UploadSimple className="h-4 w-4 mr-1.5" /> Import workbook</Button>}
         </div>
       </div>
 
@@ -102,7 +104,7 @@ export function ClientMgmtTab({ api, user }) {
 
       {oppId && <OpportunityDialog api={api} user={user} level={level} people={people} oppId={oppId} onClose={() => setOppId(null)} onChanged={bump} onGoTo={goTo} />}
       <WebFormDialog api={api} open={webForm} onOpenChange={setWebForm} />
-      <ImportDialog api={api} open={importing} onOpenChange={setImporting} onDone={bump} />
+      <ImportDialog api={api} open={importing} onOpenChange={setImporting} onDone={bump} people={people} level={level} />
     </div>
   );
 }

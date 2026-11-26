@@ -23,6 +23,7 @@ const DESCRIPTIONS = {
   projects: "Projects, issues and boards",
   sales: "Leads, tenders, proposals, contracts and engagements",
   accounts: "Invoices, payments, advances and client ledger",
+  vault: "Shared passwords — View opens the Vault, Create adds passwords, Delete removes their own",
 };
 
 const samePerm = (a, b) => PERMISSION_ACTIONS.every(x => !!(a || NO_ACCESS)[x] === !!(b || NO_ACCESS)[x]);
@@ -94,7 +95,7 @@ export function AccessMatrix({ api }) {
         <div className="min-w-0">
           <h2 className="text-base font-bold font-['Outfit']" style={{ color: 'var(--text-primary)' }}>Access</h2>
           <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
-            Pick a person, then choose what they can do in each module. Edit or Delete includes View, and Create is the same permission as Edit. Nobody has access until you tick it. Only the superadmin can give access.
+            Pick a person, then choose what they can do in each module. Edit or Delete includes View, and Create is the same permission as Edit. A ticked module shows that person everyone's records in it. Without the tick they see only their own (managers also see their team's requests and attendance). Only admins can give access.
           </p>
         </div>
       </div>
@@ -131,7 +132,7 @@ export function AccessMatrix({ api }) {
       {!loading && !emp && <p className="text-center text-sm py-10" style={{ color: 'var(--text-subtle)' }}>No one to show.</p>}
       {!loading && emp && !grantable && (
         <p className="mx-4 sm:mx-5 mb-5 rounded-xl p-3 text-sm inline-flex items-center gap-2" style={{ background: 'var(--surface-elevated)', color: 'var(--text-muted)' }} data-testid={`matrix-locked-${emp.id}`}>
-          <LockSimple className="h-4 w-4" weight="bold" /> Only the superadmin can give management access.
+          <LockSimple className="h-4 w-4" weight="bold" /> Only admins can give management access.
         </p>
       )}
 

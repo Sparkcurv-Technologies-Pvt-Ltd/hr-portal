@@ -17,7 +17,7 @@ from app.core.config import APP_TIMEZONE, DEFAULT_SHIFT_END, DEFAULT_SHIFT_START
 from app.core import email_settings
 from app.core.email import _cr_email_html, _request_email_html, _send_email
 from app.core.log import logger
-from app.core.permissions import GRANTABLE_ROLES, MODULES, can_grant, effective_module_permissions, forbid_granted_on_admin, superadmin_ids, has_permission, require_any_view, require_permission
+from app.core.permissions import GRANTABLE_ROLES, MODULES, can_grant, admin_ids, effective_module_permissions, forbid_granted_on_admin, has_permission, require_any_view, require_permission
 from app.core.security import get_current_user, hash_password, is_superadmin, require_admin, require_superadmin, verify_password
 from app.db import execute_query
 from app.schemas.admin import OfficeSettingsUpdate, OrgNodeCreate, OrgNodeUpdate, ResetPortalRequest
@@ -33,11 +33,40 @@ from app.services.payroll import _get_salary_components, _run_bulk_payroll, emai
 admin_router = APIRouter(prefix="/admin")
 
 
+# What a non-admin may see about another person: the directory fields, plus those of each module ticked for them
+_DIRECTORY_FIELDS = ("id", "name", "email", "role", "department", "position", "avatar_url", "employee_code", "reporting_manager_id")
+_MODULE_FIELDS = {
+    "payroll": ("basic_salary",),
+    "leaves": ("casual_leave", "sick_leave", "loss_of_pay", "half_day_leave"),
+    "wfh": ("wfh_limit",),
+    "permissions": ("permission_hours",),
+    "attendance": ("shift", "full_day_required", "gps_tracking_enabled", "timer_access_enabled"),
+    "change-requests": ("is_cr_approver",),
+}
+
+
+def _visible_fields(row: dict, emp: dict, viewer: dict, perms: dict) -> dict:
+    # Your own record, your direct reports and the Employees module show everything except salary
+    mine = emp["id"] == viewer["id"]
+    if mine or has_permission(perms, "employees", "view") or emp.get("reporting_manager_id") == viewer["id"]:
+        allowed = set(row)
+        if not (mine or has_permission(perms, "payroll", "view")):
+            allowed.discard("basic_salary")
+    else:
+        allowed = set(_DIRECTORY_FIELDS)
+        for module, fields in _MODULE_FIELDS.items():
+            if has_permission(perms, module, "view"):
+                allowed.update(fields)
+    return {k: v for k, v in row.items() if k in allowed}
+
+
 @admin_router.get("/employees")
 async def get_all_employees(request: Request):
     viewer = await require_any_view(request, allow_manager=True)
-    # Granted (non-admin) viewers only see salaries with Payroll view access
-    hide_salary = viewer.get("_granted") and not has_permission(await effective_module_permissions(viewer), "payroll", "view")
+    # Non-admins get a directory row for other people; more only for modules ticked for them in Role Access
+    full_access = viewer.get("role") == "admin" and not viewer.get("_granted")
+    # a granted viewer carries role "admin" for this request, so read their grants from the real account
+    perms = {} if full_access else await effective_module_permissions(await get_current_user(request))
     rows = await execute_query("SELECT id, email, name, role, department, position, avatar_url, created_at, casual_leave, sick_leave, loss_of_pay, permission_hours, half_day_leave, shift, basic_salary, employee_code, wfh_limit, gps_tracking_enabled, timer_access_enabled, full_day_required, email_notifications, reporting_manager_id, is_cr_approver, date_of_birth FROM users ORDER BY created_at DESC", fetch_all=True)
     mute_rows = await execute_query("SELECT user_id, category FROM user_email_mutes", fetch_all=True)
     muted_by_user = {}
@@ -52,9 +81,7 @@ async def get_all_employees(request: Request):
         e["full_day_required"] = bool(int(e["full_day_required"])) if e.get("full_day_required") is not None else True
         e["email_notifications"] = bool(int(e["email_notifications"])) if e.get("email_notifications") is not None else True
         e["email_muted_modules"] = sorted(muted_by_user.get(emp["id"], ()))
-        if hide_salary:
-            e.pop("basic_salary", None)
-        result.append(e)
+        result.append(e if full_access else _visible_fields(e, emp, viewer, perms))
     return result
 
 @admin_router.get("/next-employee-code")
@@ -458,7 +485,7 @@ async def set_employee_permissions(employee_id: str, request: Request):
     if target["role"] not in GRANTABLE_ROLES:
         raise HTTPException(status_code=400, detail="Admins already have full access")
     if not can_grant(admin, target["role"]):
-        raise HTTPException(status_code=403, detail="Only the superadmin can give employees management access")
+        raise HTTPException(status_code=403, detail="Only admins can give employees management access")
     await _replace_employee_permissions(int(employee_id), await request.json(), datetime.now(timezone.utc).isoformat(), admin["id"])
     return {"message": "Permissions updated", "permissions": await effective_module_permissions(target)}
 
@@ -470,13 +497,13 @@ async def get_access_matrix(request: Request):
         "SELECT id, name, email, role, department, employee_code, avatar_url FROM users WHERE role != 'admin' ORDER BY name",
         fetch_all=True
     )
-    sa_ids = set(await superadmin_ids())
+    granter_ids = set(await admin_ids())
     rows = await execute_query("SELECT user_id, module, can_view, can_edit, can_delete, granted_by FROM user_permissions", fetch_all=True)
     roles = {u["id"]: u["role"] for u in (users or [])}
     grants = {}
     for r in (rows or []):
-        # grants only count when a superadmin made them (matches effective_module_permissions)
-        if r["user_id"] in roles and r["granted_by"] not in sa_ids:
+        # grants only count when an admin made them (matches effective_module_permissions)
+        if r["user_id"] in roles and r["granted_by"] not in granter_ids:
             continue
         grants.setdefault(r["user_id"], {})[r["module"]] = {"view": bool(r["can_view"]), "edit": bool(r["can_edit"]), "delete": bool(r["can_delete"])}
     return {
@@ -533,6 +560,14 @@ def _decision_recipients(employee_email: Optional[str]) -> list[str]:
     return recipients + [e for e in REQUEST_NOTIFY_EMAILS if e.lower() != (employee_email or "").lower()]
 
 
+async def _require_own_team(reviewer: dict, user_id: int) -> None:
+    """A manager acting without a grant may only handle their direct reports."""
+    if reviewer.get("role") != "manager":
+        return
+    member = await execute_query("SELECT reporting_manager_id FROM users WHERE id = %s", (user_id,), fetch_one=True)
+    if not member or member["reporting_manager_id"] != reviewer["id"]:
+        raise HTTPException(status_code=403, detail="You can only handle your own team's requests")
+
 @admin_router.put("/leave-requests/{leave_id}")
 async def review_leave_request(leave_id: str, request: Request, action: str):
     reviewer = await require_permission(request, "leaves", "edit", allow_manager=True)
@@ -542,6 +577,7 @@ async def review_leave_request(leave_id: str, request: Request, action: str):
     leave_req = await execute_query("SELECT * FROM leave_requests WHERE id = %s", (int(leave_id),), fetch_one=True)
     if not leave_req:
         raise HTTPException(status_code=404, detail="Leave request not found")
+    await _require_own_team(reviewer, leave_req["user_id"])
     if leave_req["status"] != "pending":
         raise HTTPException(status_code=400, detail="Leave request already processed")
 
@@ -666,6 +702,7 @@ async def review_permission(permission_id: str, request: Request, action: str):
     perm = await execute_query("SELECT * FROM permissions WHERE id = %s", (int(permission_id),), fetch_one=True)
     if not perm:
         raise HTTPException(status_code=404, detail="Permission request not found")
+    await _require_own_team(reviewer, perm["user_id"])
     if perm["status"] != "pending":
         raise HTTPException(status_code=400, detail="Permission already processed")
     new_status = "approved" if action == "approve" else "rejected"
@@ -915,6 +952,7 @@ async def review_wfh_request(wfh_id: str, request: Request, action: str):
     wfh_req = await execute_query("SELECT * FROM wfh_requests WHERE id = %s", (int(wfh_id),), fetch_one=True)
     if not wfh_req:
         raise HTTPException(status_code=404, detail="WFH request not found")
+    await _require_own_team(reviewer, wfh_req["user_id"])
     if wfh_req["status"] != "pending":
         raise HTTPException(status_code=400, detail="WFH request already processed")
     new_status = "approved" if action == "approve" else "rejected"
@@ -938,7 +976,7 @@ async def review_wfh_request(wfh_id: str, request: Request, action: str):
 # Custom Deductions CRUD
 @admin_router.get("/deductions/{employee_id}")
 async def get_employee_deductions(employee_id: str, request: Request):
-    await require_permission(request, "payroll", "view", allow_manager=True)
+    await require_permission(request, "payroll", "view")
     rows = await execute_query(
         "SELECT * FROM custom_deductions WHERE user_id = %s ORDER BY deduction_name",
         (int(employee_id),), fetch_all=True
@@ -992,7 +1030,7 @@ async def process_bulk_payroll(data: BulkPayrollGenerate, request: Request):
 # Payroll Analytics
 @admin_router.get("/payroll/summary")
 async def payroll_summary(request: Request, year: Optional[int] = None):
-    await require_permission(request, "payroll", "view", allow_manager=True)
+    await require_permission(request, "payroll", "view")
     if not year:
         year = datetime.now(timezone.utc).year
 
@@ -1204,14 +1242,15 @@ async def get_notifications(request: Request):
 # Attendance heatmap — weekly on-time/late/absent
 @admin_router.get("/attendance/heatmap")
 async def get_attendance_heatmap(request: Request, weeks: int = 4):
-    await require_permission(request, "attendance", "view", allow_manager=True)
+    viewer = await require_permission(request, "attendance", "view", allow_manager=True)
     today = datetime.now(timezone.utc)
     start = today - timedelta(days=weeks * 7)
     start_str = start.strftime("%Y-%m-%d")
     end_str = today.strftime("%Y-%m-%d")
 
     # Get all employees
-    emps = await execute_query("SELECT id, name, employee_code, department FROM users WHERE role IN ('employee', 'manager') ORDER BY name", fetch_all=True)
+    team_sql, team_args = (" AND reporting_manager_id = %s", (viewer["id"],)) if viewer["role"] == "manager" else ("", None)
+    emps = await execute_query(f"SELECT id, name, employee_code, department FROM users WHERE role IN ('employee', 'manager'){team_sql} ORDER BY name", team_args, fetch_all=True)
     # Get attendance records in range
     records = await execute_query(
         "SELECT user_id, date, clock_in, working_hours, is_short_day FROM attendance WHERE date >= %s AND date <= %s",
@@ -1296,15 +1335,16 @@ async def update_office_settings_api(data: OfficeSettingsUpdate, request: Reques
 # Employee location map data for admin
 @admin_router.get("/attendance/locations")
 async def get_attendance_locations(request: Request, date: str = None):
-    await require_permission(request, "attendance", "view", allow_manager=True)
+    viewer = await require_permission(request, "attendance", "view", allow_manager=True)
     if not date:
         date = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    team_sql, args = (" AND u.reporting_manager_id = %s", (date, viewer["id"])) if viewer["role"] == "manager" else ("", (date,))
     records = await execute_query(
-        """SELECT a.*, u.employee_code, u.department, u.position, u.avatar_url
+        f"""SELECT a.*, u.employee_code, u.department, u.position, u.avatar_url
            FROM attendance a JOIN users u ON a.user_id = u.id
-           WHERE a.date = %s AND a.clock_in_lat IS NOT NULL
+           WHERE a.date = %s AND a.clock_in_lat IS NOT NULL{team_sql}
            ORDER BY a.clock_in DESC""",
-        (date,), fetch_all=True
+        args, fetch_all=True
     )
     result = []
     for r in (records or []):

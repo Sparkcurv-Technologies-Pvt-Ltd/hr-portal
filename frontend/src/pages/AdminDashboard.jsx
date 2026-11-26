@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useLocation } from "react-router-dom";
 import { format } from "date-fns";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAdminDashboardData } from "@/hooks/useAdminDashboardData";
@@ -32,7 +33,9 @@ import { usePermissions } from "@/hooks/usePermissions";
 
 export default function AdminDashboard() {
   const { user, logout, api } = useAuth();
-  const [activeTab, setActiveTab] = useState("overview");
+  // The employee menu opens a ticked module directly
+  const { state: navState } = useLocation();
+  const [activeTab, setActiveTab] = useState(navState?.tab || "overview");
   const [sidebarCollapsed, toggleSidebarCollapsed] = useSidebarCollapsed();
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const { can } = usePermissions();
@@ -275,7 +278,7 @@ export default function AdminDashboard() {
         {activeTab === "projects" && canDo(user, "projects", "view") && <ProjectsTab api={api} user={user} />}
         {activeTab === "client-mgmt" && user?.client_mgmt?.access && <ClientMgmtTab api={api} user={user} />}
 
-        {activeTab === "vault" && isAdmin && (
+        {activeTab === "vault" && (isAdmin || user?.vault_access) && (
           <VaultTab api={api} user={user} />
         )}
 

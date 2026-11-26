@@ -14,12 +14,27 @@ const STATUS_COLOR = { New: "#3B82F6", Contacted: "#8B5CF6", Working: "#F59E0B",
 const pct = (v) => (v == null ? "—" : `${v}%`);
 const short = (s) => s.replace("Pricing/POC Discussion", "Pricing/POC").replace("Demo Completed", "Demo Done").replace("Trade Show / Exhibition", "Trade Show").replace("WhatsApp Inquiry", "WhatsApp");
 
-const Kpi = ({ label, value, id, accent }) => (
-  <div className="rounded-lg px-4 py-3 min-w-0" style={{ background: "var(--surface)", border: "1px solid var(--border-color)", borderTop: `3px solid ${accent}` }}>
-    <p className="text-[11px] font-semibold uppercase tracking-wide" style={{ color: "var(--text-muted)" }}>{label}</p>
-    <p className="text-2xl font-bold mt-1 truncate" data-testid={id}>{value}</p>
+// the workbook's KPI cards: light-blue and light-yellow tiles alternating, navy figures
+const Kpi = ({ label, value, id, i }) => (
+  <div className="rounded-md px-4 py-3 min-w-0 text-center" style={{ background: i % 2 ? "#FFF2CC" : "#D9E2F3", color: "#1F3864", border: "1px solid rgba(31,56,100,.12)" }}>
+    <p className="text-[11px] font-bold">{label}</p>
+    <p className="text-[26px] leading-tight font-bold mt-1 truncate" data-testid={id}>{value}</p>
   </div>
 );
+
+// summary tables under the cards: navy title bar, navy column headings, plain rows (as on the sheet)
+function SummaryTable({ title, heads, rows, id, foot }) {
+  return (
+    <section className="min-w-0 rounded-md overflow-hidden" style={{ border: "1px solid var(--border-color)", background: "var(--surface)" }} data-testid={id}>
+      <h3 className="px-3 py-2 text-[13px] font-bold text-white" style={{ background: "#1F3864" }}>{title}</h3>
+      <table className="w-full text-[12px]" style={{ tableLayout: "auto" }}><thead><tr>{heads.map((h, i) => <th key={h} className={`px-3 py-1.5 font-bold text-white ${i ? "text-right whitespace-nowrap" : "text-left"}`} style={{ background: "#2F4A80" }}>{h}</th>)}</tr></thead>
+        <tbody>{rows.map((r, ri) => <tr key={ri} style={{ background: ri % 2 ? "rgba(31,56,100,.04)" : undefined }}>{r.map((c, i) => <td key={i} className={`px-3 py-1.5 ${i ? "text-right tabular-nums whitespace-nowrap" : ""}`} style={{ borderTop: "1px solid var(--border-color)" }}>{c}</td>)}</tr>)}
+          {rows.length === 0 && <tr><td colSpan={heads.length} className="px-3 py-3 text-center" style={{ color: "var(--text-subtle)" }}>Nothing yet</td></tr>}</tbody>
+        {foot && <tfoot><tr>{foot.map((c, i) => <td key={i} className={`px-3 py-1.5 font-bold ${i ? "text-right tabular-nums whitespace-nowrap" : ""}`} style={{ borderTop: "2px solid #1F3864" }}>{c}</td>)}</tr></tfoot>}
+      </table>
+    </section>
+  );
+}
 
 function ChartCard({ title, sub, id, children, height = 240 }) {
   return (
@@ -45,12 +60,16 @@ export function OverviewSheet({ api, level, accounts, bdr, onAlert, refreshKey }
     <div className="space-y-5 p-1" data-testid="dashboard-panel">
       {o && (
         <>
-          <div><h2 className="font-bold font-['Outfit'] text-lg">Sales overview</h2><p className="text-xs" style={{ color: "var(--text-muted)" }}>A live snapshot of your leads, accounts, opportunities and activity — it updates as you work. As of {o.as_of}.</p></div>
-          <div className="grid grid-cols-2 md:grid-cols-4 2xl:grid-cols-8 gap-3" data-testid="crm-kpis">
-            <Kpi label="Total Leads" value={o.total_leads} id="kpi-leads" accent="#3B82F6" /><Kpi label="Open Opportunities" value={o.open_opportunities} id="kpi-open" accent="#8B5CF6" />
-            <Kpi label="Pipeline Value (INR)" value={moneyShort(o.pipeline_value)} id="kpi-pipeline" accent="#F59E0B" /><Kpi label="Closed Won (INR)" value={moneyShort(o.closed_won_value)} id="kpi-won" accent="#16A34A" />
-            <Kpi label="Win Rate" value={pct(o.win_rate_pct)} id="kpi-win" accent="#14B8A6" /><Kpi label="Total Accounts" value={o.total_accounts} id="kpi-accounts" accent="#0EA5E9" />
-            <Kpi label="Emails Sent Today" value={o.emails_today} id="kpi-emails" accent="#6366F1" /><Kpi label="Calls Completed Today" value={o.calls_today} id="kpi-calls" accent="#EC4899" />
+          <div className="xl-title"><h2 style={{ fontSize: 20, fontWeight: 700, color: "#1F3864", fontFamily: "Arial, Helvetica, sans-serif" }}>SALES CRM — OVERVIEW DASHBOARD</h2><p className="text-xs" style={{ color: "var(--text-muted)" }}>Live snapshot pulled from the Leads, Accounts, Opportunities and Activity Log sheets. Update those sheets — this page recalculates automatically. As of {o.as_of}.</p></div>
+          <div className="grid grid-cols-2 md:grid-cols-4 2xl:grid-cols-8 gap-2.5" data-testid="crm-kpis">
+            {[["Total Leads", o.total_leads, "kpi-leads"], ["Open Opportunities", o.open_opportunities, "kpi-open"], ["Pipeline Value (INR)", moneyShort(o.pipeline_value), "kpi-pipeline"], ["Closed Won (INR)", moneyShort(o.closed_won_value), "kpi-won"],
+              ["Win Rate", pct(o.win_rate_pct), "kpi-win"], ["Total Accounts", o.total_accounts, "kpi-accounts"], ["Emails Sent Today", o.emails_today, "kpi-emails"], ["Calls Completed Today", o.calls_today, "kpi-calls"]].map(([l, v, id], i) => <Kpi key={id} label={l} value={v} id={id} i={i} />)}
+          </div>
+          <div className="grid sm:grid-cols-2 xl:grid-cols-[1.7fr_1fr_1fr_1.2fr] gap-3" data-testid="summary-tables">
+            <SummaryTable id="tbl-pipeline" title="Pipeline by Stage" heads={["Stage", "# Opps", "Value (INR)"]} rows={o.pipeline_by_stage.map(s => [s.stage, s.count, money(s.value)])} foot={["Total", o.pipeline_by_stage.reduce((n, s) => n + s.count, 0), money(o.pipeline_by_stage.reduce((n, s) => n + s.value, 0))]} />
+            <SummaryTable id="tbl-source" title="Leads by Source" heads={["Source", "# Leads"]} rows={o.leads_by_source.map(s => [s.source, s.count])} foot={["Total", o.leads_by_source.reduce((n, s) => n + s.count, 0)]} />
+            <SummaryTable id="tbl-status" title="Lead Status" heads={["Status", "# Leads"]} rows={o.lead_status.map(s => [s.status, s.count])} foot={["Total", o.lead_status.reduce((n, s) => n + s.count, 0)]} />
+            <SummaryTable id="tbl-bdr" title="BDR Activity — Today" heads={["BDR Name", "Emails Today", "Calls Today"]} rows={o.bdr_activity_today.map(b => [b.bdr, b.emails, b.calls])} />
           </div>
           <div className="grid lg:grid-cols-2 gap-4">
             <ChartCard id="chart-pipeline-count" title="Pipeline by stage — number of opportunities">

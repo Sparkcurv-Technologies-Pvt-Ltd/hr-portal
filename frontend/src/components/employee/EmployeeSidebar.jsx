@@ -1,9 +1,9 @@
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
-import { canDo, hasAnyModuleAccess } from "@/lib/permissions";
+import { canDo, managementModules } from "@/lib/permissions";
 import {
   SignOut, Clock, House, CalendarCheck, ChartBar, Receipt, CalendarStar, Scroll, Laptop, CurrencyDollar,
-  GitPullRequest, TreeStructure, UsersThree, ShieldCheck, ArrowRight, LockKey, Kanban, Handshake, X as XIcon
+  GitPullRequest, TreeStructure, UsersThree, LockKey, Kanban, Handshake, Users, Wallet, Timer, X as XIcon
 } from "@phosphor-icons/react";
 import { Avatar } from "@/components/common/Avatar";
 import { MobileTopBar } from "@/components/common/MobileTopBar";
@@ -11,6 +11,12 @@ import { SidebarBrand } from "@/components/common/SidebarBrand";
 import { SidebarCollapseToggle } from "@/components/common/SidebarCollapseToggle";
 
 // Nav items grouped into sidebar sections. `userFlag` = user field that must be true (e.g. vault_access), `module` = permission-matrix module the user needs View on, `testId` keeps the existing data-testid attributes.
+// Icons for the management modules ticked for someone in Role Access
+const MODULE_ICONS = {
+  employees: Users, payroll: CurrencyDollar, finance: Wallet, leaves: CalendarCheck, wfh: Laptop, permissions: Timer,
+  "change-requests": GitPullRequest, attendance: Clock, "org-chart": TreeStructure, policy: Scroll, holidays: CalendarStar,
+};
+
 export const EMPLOYEE_NAV_SECTIONS = [
   {
     label: "Workspace",
@@ -61,9 +67,8 @@ export function EmployeeSidebar({
   activeTab, setActiveTab, sidebarCollapsed, toggleSidebarCollapsed, mobileSidebarOpen, setMobileSidebarOpen
 }) {
   const navigate = useNavigate();
-  // Only for people explicitly granted module access (employees: only by the superadmin);
-  // admins use the Admin Panel directly
-  const showManagementLink = user?.role !== "admin" && hasAnyModuleAccess(user);
+  // One item per module an admin ticked for this person; admins use the Admin Panel directly
+  const managed = user?.role === "admin" ? [] : managementModules(user);
 
   const sections = EMPLOYEE_NAV_SECTIONS
     .filter(section => !section.managerOnly || isManagerRole)
@@ -114,20 +119,24 @@ export function EmployeeSidebar({
             </div>
           ))}
 
-          {/* Management panel (modules granted by an admin in Employees → Access) */}
-          {showManagementLink && (
+          {managed.length > 0 && (
             <div className="space-y-0.5">
               <p className="nav-section-label">Management</p>
-              <button
-                data-testid="management-panel-link"
-                onClick={() => navigate("/admin")}
-                className="nav-item w-full"
-                title={sidebarCollapsed ? "Management Panel" : undefined}
-              >
-                <ShieldCheck style={{ width: 18, height: 18, flexShrink: 0 }} weight="duotone" />
-                <span>Management Panel</span>
-                {!sidebarCollapsed && <ArrowRight className="ml-auto" style={{ width: 14, height: 14 }} />}
-              </button>
+              {managed.map(m => {
+                const Icon = MODULE_ICONS[m.key];
+                return (
+                  <button
+                    key={m.key}
+                    data-testid={`manage-${m.key}`}
+                    onClick={() => navigate("/admin", { state: { tab: m.key } })}
+                    className="nav-item w-full"
+                    title={sidebarCollapsed ? m.label : undefined}
+                  >
+                    <Icon style={{ width: 18, height: 18, flexShrink: 0 }} weight="duotone" />
+                    <span>{m.label}</span>
+                  </button>
+                );
+              })}
             </div>
           )}
         </nav>

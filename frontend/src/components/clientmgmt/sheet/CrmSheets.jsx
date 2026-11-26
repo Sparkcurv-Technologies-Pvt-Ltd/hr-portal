@@ -55,7 +55,7 @@ export function LeadsSheet({ api, user, level, people, bdr, refreshKey, search, 
   const canAdd = level === "mgr" || level === "sales";
   return (
     <>
-      <SheetGrid columns={columns} rows={rows} loading={loading} search={search} canEditRow={mine} onCellSave={save} freeze={2} empty="No leads yet — type in the green row below, or import your workbook."
+      <SheetGrid title="LEADS" subtitle="Every new prospect starts here. Convert qualified leads into an Opportunity + Account once a demo call is scheduled." columns={columns} rows={rows} loading={loading} search={search} canEditRow={mine} onCellSave={save} freeze={2} empty="No leads yet — type in the green row below, or import your workbook."
         canDeleteRow={r => mgr && !r.converted} onDelete={r => window.confirm(`Delete lead ${r.code}?`) && run(() => api.delete(`/client-mgmt/leads/${r.id}`), "Lead deleted")}
         newRow={{ canAdd, fields: ["company_name", "contact_person", "phone", "email", "location", "source", "interested_in", "next_action"], defaults: { source: "Cold Call", status: "New" }, required: ["company_name"], onCreate: create, placeholder: "Type a company name and press Enter to add a lead…" }} />
       {convert && <ConvertDialog api={api} lead={convert} onClose={() => setConvert(null)} onDone={(d) => { setConvert(null); load(); onChanged(); openOpp(d.opportunity.id); }} />}
@@ -92,7 +92,7 @@ export function AccountsSheet({ api, user, level, people, bdr, refreshKey, searc
   ], [people]);
   return (
     <>
-      <SheetGrid columns={columns} rows={rows} loading={loading} search={search} canEditRow={() => canEdit} onCellSave={save} freeze={2} onOpenRow={setOpen} openLabel="Open account (billing, history)"
+      <SheetGrid title="ACCOUNTS (Client Companies)" subtitle="One row per company. Link Opportunities and Follow-ups back to the Account / Company Name." columns={columns} rows={rows} loading={loading} search={search} canEditRow={() => canEdit} onCellSave={save} freeze={2} onOpenRow={setOpen} openLabel="Open account (billing, history)"
         canDeleteRow={() => level === "mgr"} onDelete={r => window.confirm(`Delete account ${r.name}?`) && run(() => api.delete(`/client-mgmt/clients/${r.id}`), "Account deleted")}
         newRow={{ canAdd: canEdit, fields: ["name", "industry", "location", "website", "contact_person", "phone", "email", "account_type", "notes"], defaults: { account_type: "Prospect" }, required: ["name"], onCreate: create, placeholder: "Type a company name and press Enter to add an account…" }} />
       {open && <AccountDialog api={api} account={open} people={people} canEdit={canEdit} onClose={() => setOpen(null)} onSaved={() => { setOpen(null); load(); onChanged(); }} onOpenOpportunity={(id) => { setOpen(null); openOpp(id); }} />}
@@ -119,7 +119,7 @@ export function OpportunitiesSheet({ api, user, level, people, bdr, refreshKey, 
   };
   const columns = useMemo(() => [
     { key: "code", label: "Opportunity ID", shortLabel: "Opp ID", width: 84, type: "readonly" },
-    { key: "account_name", label: "Company Name", width: 200, type: "readonly", datalist: "cm-account-names" },
+    { key: "account_name", label: "Company Name", width: 200, type: "readonly", suggest: (t) => (accounts || []).filter(a => a.name.toLowerCase().includes(t.toLowerCase())).map(a => a.name) },
     { key: "opp_name", label: "Opp Name", width: 250 },
     { key: "contact_person", label: "Contact Person", width: 130 },
     { key: "stage", label: "Stage", width: 190, type: "select", options: OPP_STAGES, allowEmpty: false, filter: "select", tone: v => TONES.stage[v], editable: r => !closed(r) || mgr },
@@ -133,12 +133,11 @@ export function OpportunitiesSheet({ api, user, level, people, bdr, refreshKey, 
     { key: "last_activity_date", label: "Last Activity Date", width: 125, type: "readonly" },
     { key: "next_action", label: "Next Action", width: 230 },
     { key: "notes", label: "Notes", width: 280 },
-  ], [mgr, people]);   // eslint-disable-line react-hooks/exhaustive-deps
+  ], [mgr, people, accounts]);   // eslint-disable-line react-hooks/exhaustive-deps
   const canAdd = level === "mgr" || level === "sales";
   return (
     <>
-      <datalist id="cm-account-names">{(accounts || []).map(a => <option key={a.id} value={a.name} />)}</datalist>
-      <SheetGrid columns={columns} rows={rows} loading={loading} search={search} canEditRow={mine} onCellSave={save} freeze={3} onOpenRow={(r) => openOpp(r.id)} openLabel="Open opportunity (proposals, follow-ups, contract)"
+      <SheetGrid title="OPPORTUNITIES" subtitle="A lead becomes an Opportunity once a call happens and a demo is scheduled. Stage is a dropdown — keep it current, the Overview dashboard reads it live." columns={columns} rows={rows} loading={loading} search={search} canEditRow={mine} onCellSave={save} freeze={3} onOpenRow={(r) => openOpp(r.id)} openLabel="Open opportunity (proposals, follow-ups, contract)"
         empty="No opportunities yet — convert a qualified lead, or type in the green row below."
         newRow={{ canAdd, fields: ["account_name", "opp_name", "contact_person", "deal_value", "expected_close_date", "next_action"], required: ["account_name"], onCreate: create, placeholder: "Company name — press Enter to add an opportunity…" }} />
     </>

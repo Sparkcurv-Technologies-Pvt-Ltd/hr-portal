@@ -42,3 +42,4 @@ async def shutdown():
     if db.pool:
         db.pool.close()
         await db.pool.wait_closed()
+        db.pool = None        # a later start-up (another test client, a reload) creates a fresh pool instead of reusing the closed one

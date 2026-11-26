@@ -5,6 +5,7 @@ import json
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
+from app.core.permissions import module_flags
 from app.core.security import get_current_user
 from app.db import execute_query
 from app.services.payroll import _compute_earnings, _get_salary_components
@@ -34,7 +35,7 @@ async def download_payslip(payslip_id: str, request: Request):
     payslip = await execute_query("SELECT * FROM payslips WHERE id = %s", (int(payslip_id),), fetch_one=True)
     if not payslip:
         raise HTTPException(status_code=404, detail="Payslip not found")
-    if payslip["employee_id"] != user["id"] and user.get("role") not in ("admin", "manager"):
+    if payslip["employee_id"] != user["id"] and not (await module_flags(user, "payroll"))["view"]:
         raise HTTPException(status_code=403, detail="Not authorized")
 
     ps = dict(payslip)

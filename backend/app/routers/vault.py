@@ -1,11 +1,13 @@
 """Credential vault (``/api/vault``): encrypted shared passwords.
 
-- Admins see and manage every credential (create, edit, share, delete), choose vault editors,
-  and see the activity log.
-- Vault editors (chosen by an admin) can add credentials and fully manage the ones they created
-  (edit, share, delete). They only see other credentials when those are shared with them.
-- Other employees see only credentials shared with them; a share is "view" (reveal/copy) or
-  "edit" (also update the credential).
+Who may use it is set in Role Access (the permission matrix, module ``vault``, granted by an admin):
+
+- Admins see and manage every credential (create, edit, share, delete) and the activity log.
+- View: can open the Vault and sees the credentials shared with them; a share is "view" (reveal/copy)
+  or "edit" (also update the credential).
+- Create / Edit: can also add credentials, and edit and share the ones they added.
+- Delete: can also delete the ones they added.
+- Without a grant a person has no Vault at all, even if something was shared with them.
 - Secrets and notes are encrypted at rest (see app.core.vault_crypto) and only returned by the
   reveal endpoint, which is logged. Nothing here ever logs a secret.
 """
@@ -15,10 +17,11 @@ from typing import Optional
 
 from fastapi import APIRouter, HTTPException, Request, Response
 
+from app.core.permissions import effective_module_permissions, has_permission, module_flags
 from app.core.security import get_current_user, require_admin
 from app.core.vault_crypto import decrypt, encrypt
 from app.db import execute_query
-from app.schemas.vault import VaultEditorsUpdate, VaultItemCreate, VaultItemUpdate, VaultSharesUpdate
+from app.schemas.vault import VaultItemCreate, VaultItemUpdate, VaultSharesUpdate
 
 
 vault_router = APIRouter(prefix="/vault")
@@ -38,21 +41,29 @@ async def _audit(item_id: Optional[int], item_title: str, user: dict, action: st
         (item_id, item_title[:200], user["id"], user.get("name", ""), action, detail[:300], request.client.host if request.client else "", _now())
     )
 
-def _is_editor(user: dict) -> bool:
-    return bool(user.get("vault_editor"))
+async def _require_vault(request: Request) -> tuple:
+    """The signed-in user and their Vault grant; 403 without one."""
+    user = await get_current_user(request)
+    flags = await module_flags(user, "vault")
+    if not flags["view"]:
+        raise HTTPException(status_code=403, detail="You don't have access to the Vault. Ask your admin to give it in Role Access.")
+    return user, flags
 
 async def _require_manager(request: Request) -> dict:
-    """Admin or vault editor (can add credentials)."""
-    user = await get_current_user(request)
-    if user.get("role") != "admin" and not _is_editor(user):
-        raise HTTPException(status_code=403, detail="Only admins and vault editors can add credentials")
+    """Admin, or a user with Create / Edit on the Vault (can add credentials)."""
+    user, flags = await _require_vault(request)
+    if not flags["edit"]:
+        raise HTTPException(status_code=403, detail="You need Create access on the Vault to add credentials")
     return user
 
 async def _access(item_id: int, user: dict, item: Optional[dict] = None) -> Optional[str]:
-    """'admin', 'owner' (vault editor who created it), 'edit', 'view' or None (no access)."""
+    """'admin', 'owner' (has Create / Edit and added it), 'edit', 'view' or None (no access)."""
     if user.get("role") == "admin":
         return "admin"
-    if _is_editor(user):
+    flags = await module_flags(user, "vault")
+    if not flags["view"]:
+        return None
+    if flags["edit"]:
         owner = item if item is not None else await execute_query("SELECT owner_id FROM vault_items WHERE id = %s", (item_id,), fetch_one=True)
         if owner and owner.get("owner_id") == user["id"]:
             return "owner"
@@ -108,13 +119,13 @@ async def _replace_shares(item_id: int, shares: list, exclude_user_id: Optional[
 @vault_router.get("/items")
 async def list_items(request: Request, response: Response):
     """Credentials the caller can see — without secrets."""
-    user = await get_current_user(request)
+    user, flags = await _require_vault(request)
     response.headers.update(NO_STORE)
     if user.get("role") == "admin":
         items = await execute_query("SELECT * FROM vault_items ORDER BY title", fetch_all=True)
         access = {i["id"]: "admin" for i in (items or [])}
     else:
-        owner_id = user["id"] if _is_editor(user) else -1
+        owner_id = user["id"] if flags["edit"] else -1
         items = await execute_query(
             """SELECT v.*, s.can_edit FROM vault_items v
                LEFT JOIN vault_shares s ON s.item_id = v.id AND s.user_id = %s
@@ -139,6 +150,7 @@ async def list_items(request: Request, response: Response):
         "id": str(i["id"]), "title": i["title"], "category": i["category"], "username": i["username"], "url": i["url"],
         "has_notes": bool(i["notes_enc"]), "updated_at": i["updated_at"], "updated_by": i["updated_by"],
         "access": access[i["id"]], "created_by": i["created_by"],
+        "can_delete": access[i["id"]] == "admin" or (access[i["id"]] == "owner" and flags["delete"]),
         **({"shared_with": shares_by_item.get(i["id"], [])} if access[i["id"]] in ("admin", "owner") else {}),
     } for i in (items or [])]
 
@@ -198,6 +210,8 @@ async def update_shares(item_id: str, data: VaultSharesUpdate, request: Request)
 async def delete_item(item_id: str, request: Request):
     admin = await get_current_user(request)
     item, _ = await _require_access(int(item_id), admin, need="manage")
+    if not (await module_flags(admin, "vault"))["delete"]:
+        raise HTTPException(status_code=403, detail="You need Delete access on the Vault")
     await execute_query("DELETE FROM vault_shares WHERE item_id = %s", (int(item_id),))
     await execute_query("DELETE FROM vault_items WHERE id = %s", (int(item_id),))
     await _audit(int(item_id), item["title"], admin, "delete", request)
@@ -230,34 +244,15 @@ async def get_audit(request: Request, response: Response, item_id: Optional[str]
 
 @vault_router.get("/people")
 async def list_people(request: Request):
-    """Employees that credentials can be shared with (for the sharing picker of admins and editors)."""
+    """Employees that credentials can be shared with. ``has_access`` tells whether Role Access lets them open the Vault yet."""
     user = await _require_manager(request)
-    rows = await execute_query(
-        "SELECT id, name, department, email, avatar_url, vault_editor FROM users WHERE role != 'admin' ORDER BY name",
-        fetch_all=True
-    )
+    rows = await execute_query("SELECT id, name, role, department, email, avatar_url FROM users WHERE role != 'admin' ORDER BY name", fetch_all=True)
     is_admin = user.get("role") == "admin"
-    return [{
-        "id": str(r["id"]), "name": r["name"], "department": r["department"] or "", "avatar_url": r["avatar_url"],
-        **({"email": r["email"], "vault_editor": bool(r["vault_editor"])} if is_admin else {}),
-    } for r in (rows or []) if r["id"] != user["id"]]
-
-@vault_router.put("/editors")
-async def set_editors(data: VaultEditorsUpdate, request: Request):
-    """Replace the set of vault editors (admin only)."""
-    admin = await require_admin(request)
-    ids = set()
-    for raw in data.user_ids:
-        try:
-            ids.add(int(raw))
-        except (TypeError, ValueError):
+    people = []
+    for r in (rows or []):
+        if r["id"] == user["id"]:
             continue
-    await execute_query("UPDATE users SET vault_editor = 0 WHERE role != 'admin'")
-    names = []
-    for uid in sorted(ids):
-        row = await execute_query("SELECT name FROM users WHERE id = %s AND role != 'admin'", (uid,), fetch_one=True)
-        if row:
-            await execute_query("UPDATE users SET vault_editor = 1 WHERE id = %s", (uid,))
-            names.append(row["name"])
-    await _audit(None, "Vault editors", admin, "editors", request, ", ".join(names) or "none")
-    return {"message": "Vault editors updated", "editors": names}
+        people.append({"id": str(r["id"]), "name": r["name"], "department": r["department"] or "", "avatar_url": r["avatar_url"],
+                       "has_access": has_permission(await effective_module_permissions(dict(r)), "vault", "view"),
+                       **({"email": r["email"]} if is_admin else {})})
+    return people

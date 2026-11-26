@@ -14,7 +14,7 @@ export const TONES = {
   lead: { New: "tone-blue", Contacted: "tone-violet", Working: "tone-amber", Qualified: "tone-teal", Unqualified: "tone-red", Converted: "tone-green" },
   stage: { "Discovery": "tone-blue", "Demo Completed": "tone-violet", "Pricing/POC Discussion": "tone-amber", "Qualified": "tone-teal", "Closed Won": "tone-green", "Closed Lost": "tone-red" },
   account: { Prospect: "tone-blue", "Active Client": "tone-green", Churned: "tone-red", Partner: "tone-violet" },
-  outcome: { Pending: "tone-amber", Completed: "tone-green", "No Response": "tone-red", Skipped: "tone-teal", Rescheduled: "tone-violet" },
+  outcome: { Pending: "tone-grey", Completed: "tone-green", "No Response": "tone-red", Skipped: "tone-amber", Rescheduled: "tone-violet" },
   proposal: { DRAFT: "tone-teal", SENT: "tone-blue", ACCEPTED: "tone-green", REJECTED: "tone-red" },
   review: { PENDING: "tone-amber", CHANGES_ASKED: "tone-red", APPROVED: "tone-green" },
   contract: { DRAFT: "tone-amber", ACTIVE: "tone-green", COMPLETED: "tone-blue", TERMINATED: "tone-red" },

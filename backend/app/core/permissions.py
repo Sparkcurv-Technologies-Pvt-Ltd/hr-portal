@@ -1,29 +1,29 @@
 """Per-employee module permissions (View / Edit / Delete), granted by admins.
 
 Admins always have full access. Managers (team leads) and employees get management access only
-from grants made by a superadmin (SUPERADMIN_EMAILS), nothing by default; anything else stored for them is ignored. Module keys match the admin panel tabs and
+from grants an admin made for them individually, nothing by default. Module keys match the admin panel tabs and
 ``frontend/src/lib/permissions.js``.
 """
 
 from fastapi import HTTPException, Request
 
-from app.core.config import SUPERADMIN_EMAILS
-from app.core.security import get_current_user, is_superadmin
+from app.core.security import get_current_user
 from app.db import execute_query
 
 
 MODULES = [
     "employees", "payroll", "finance", "leaves", "wfh", "permissions",
     "change-requests", "attendance", "org-chart", "policy", "holidays", "projects", "sales", "accounts",
+    "vault",
 ]
 # Modules with their own page outside the Management panel: a grant on them doesn't open employee data or the panel
-OWN_PAGE_MODULES = ("projects", "sales", "accounts")
+OWN_PAGE_MODULES = ("projects", "sales", "accounts", "vault")
 ACTIONS = ("view", "edit", "delete")
 
 
-async def superadmin_ids() -> list:
-    rows = await execute_query("SELECT id, email FROM users WHERE role = 'admin'", fetch_all=True)
-    return [r["id"] for r in (rows or []) if (r["email"] or "").lower() in SUPERADMIN_EMAILS]
+async def admin_ids() -> list:
+    rows = await execute_query("SELECT id FROM users WHERE role = 'admin'", fetch_all=True)
+    return [r["id"] for r in (rows or [])]
 
 
 async def get_module_permissions(user_id: int, granted_by_in: list = None) -> dict:
@@ -48,14 +48,14 @@ GRANTABLE_ROLES = ("manager", "employee")
 
 
 def can_grant(granter: dict, target_role: str) -> bool:
-    """Only a superadmin can give managers or employees management access."""
-    return target_role in GRANTABLE_ROLES and is_superadmin(granter)
+    """Any admin can give a manager or employee management access."""
+    return target_role in GRANTABLE_ROLES and granter.get("role") == "admin" and not granter.get("_granted")
 
 
 async def effective_module_permissions(user: dict) -> dict:
-    """Grants that apply to this user (managers and employees): only those a superadmin made."""
+    """Grants that apply to this user (managers and employees): only those an admin made."""
     if user.get("role") in GRANTABLE_ROLES:
-        return await get_module_permissions(user["id"], granted_by_in=await superadmin_ids())
+        return await get_module_permissions(user["id"], granted_by_in=await admin_ids())
     return {}
 
 
@@ -82,6 +82,14 @@ def forbid_granted_on_admin(user: dict, target: dict = None, new_role: str = Non
         return
     if (target and target.get("role") == "admin") or new_role == "admin":
         raise HTTPException(status_code=403, detail="Only admins can manage admin accounts")
+
+
+async def module_flags(user: dict, module: str) -> dict:
+    """What one user may do on one module: admins everything, others only what an admin granted."""
+    if user.get("role") == "admin":
+        return {a: True for a in ACTIONS}
+    perms = await effective_module_permissions(user)
+    return {a: has_permission(perms, module, a) for a in ACTIONS}
 
 
 async def require_permission(request: Request, module: str, action: str = "view", allow_manager: bool = False) -> dict:
