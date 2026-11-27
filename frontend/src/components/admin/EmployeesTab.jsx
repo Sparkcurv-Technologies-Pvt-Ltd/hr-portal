@@ -409,6 +409,11 @@ export function EmployeesTab({
                 </div>
               </div>
               <div className="space-y-1.5">
+                <Label className="text-xs font-semibold text-slate-600">Date of Joining</Label>
+                <Input data-testid="add-date-of-joining" type="date" className="rounded-xl h-11" value={newEmployee.date_of_joining || ""} onChange={(e) => setNewEmployee({ ...newEmployee, date_of_joining: e.target.value || undefined })} />
+                <p className="text-xs text-slate-400">Sets casual and sick leave: 12 each a year, less for months before joining. Empty means today.</p>
+              </div>
+              <div className="space-y-1.5">
                 <Label className="text-xs font-semibold text-slate-600">Reporting Manager *</Label>
                 <Select value={newEmployee.reporting_manager_id ? String(newEmployee.reporting_manager_id) : ""} onValueChange={(value) => setNewEmployee({ ...newEmployee, reporting_manager_id: parseInt(value) })}>
                   <SelectTrigger data-testid="add-reporting-manager" className="rounded-xl h-11"><SelectValue placeholder="Select reporting manager" /></SelectTrigger>

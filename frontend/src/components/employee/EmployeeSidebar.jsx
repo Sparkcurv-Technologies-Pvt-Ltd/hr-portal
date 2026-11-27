@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { canDo, managementModules } from "@/lib/permissions";
 import {
   SignOut, Clock, House, CalendarCheck, ChartBar, Receipt, CalendarStar, Scroll, Laptop, CurrencyDollar,
-  GitPullRequest, TreeStructure, UsersThree, LockKey, Kanban, Handshake, Users, Wallet, X as XIcon
+  GitPullRequest, TreeStructure, UsersThree, Hourglass, LockKey, Kanban, Handshake, Users, Wallet, X as XIcon
 } from "@phosphor-icons/react";
 import { Avatar } from "@/components/common/Avatar";
 import { MobileTopBar } from "@/components/common/MobileTopBar";
@@ -25,13 +25,20 @@ export const EMPLOYEE_NAV_SECTIONS = [
       { id: "projects", label: "Projects & Tasks", icon: Kanban, module: "projects", testId: "projects-tab" },
       { id: "client-mgmt", label: "Client Management", icon: Handshake, access: u => !!u?.client_mgmt?.access, testId: "client-mgmt-tab-nav" },
       { id: "summary", label: "Work Summary", icon: ChartBar },
-      { id: "wfh", label: "Work From Home", icon: Laptop, testId: "wfh-tab" },
-      { id: "change-requests", label: "Change Requests", icon: GitPullRequest, testId: "cr-tab" },
       { id: "vault", label: "Vault", icon: LockKey, userFlag: "vault_access", testId: "vault-tab" },
     ],
   },
   {
-    label: "Pay",
+    label: "Requests",
+    items: [
+      { id: "apply-leave", label: "Apply Leave", icon: CalendarCheck, testId: "apply-leave-nav" },
+      { id: "apply-permission", label: "Apply Permission", icon: Hourglass, testId: "apply-permission-nav" },
+      { id: "wfh", label: "Work From Home", icon: Laptop, testId: "wfh-tab" },
+      { id: "change-requests", label: "Change Requests", icon: GitPullRequest, testId: "cr-tab" },
+    ],
+  },
+  {
+    label: "Payment",
     items: [
       { id: "payslips", label: "Payslips", icon: Receipt },
       { id: "salary", label: "My Salary", icon: CurrencyDollar, testId: "salary-tab" },
@@ -67,8 +74,8 @@ export function EmployeeSidebar({
   activeTab, setActiveTab, sidebarCollapsed, toggleSidebarCollapsed, mobileSidebarOpen, setMobileSidebarOpen
 }) {
   const navigate = useNavigate();
-  // One item per module an admin ticked for this person; admins use the Admin Panel directly
-  const managed = user?.role === "admin" ? [] : managementModules(user);
+  // Managers get one item per module an admin ticked for them; employees see no management items
+  const managed = user?.role === "manager" ? managementModules(user) : [];
 
   const sections = EMPLOYEE_NAV_SECTIONS
     .map(section => ({ ...section, items: section.items.filter(item => (!section.managerOnly || isManagerRole || (item.reporting && user?.has_reports)) && (!item.userFlag || user?.[item.userFlag]) && (!item.module || canDo(user, item.module, "view")) && (!item.access || item.access(user))) }))
@@ -123,16 +130,18 @@ export function EmployeeSidebar({
               <p className="nav-section-label">Management</p>
               {managed.map(m => {
                 const Icon = MODULE_ICONS[m.key];
+                // Some modules share a name with an everyday menu item
+                const label = ["holidays", "policy", "org-chart"].includes(m.key) ? `Manage ${m.label}` : m.label;
                 return (
                   <button
                     key={m.key}
                     data-testid={`manage-${m.key}`}
                     onClick={() => navigate("/admin", { state: { tab: m.key } })}
                     className="nav-item w-full"
-                    title={sidebarCollapsed ? m.label : undefined}
+                    title={sidebarCollapsed ? label : undefined}
                   >
                     <Icon style={{ width: 18, height: 18, flexShrink: 0 }} weight="duotone" />
-                    <span>{m.label}</span>
+                    <span>{label}</span>
                   </button>
                 );
               })}

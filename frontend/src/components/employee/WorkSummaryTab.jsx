@@ -16,14 +16,14 @@ export function WorkSummaryTab({ workingSummary }) {
       title: "Short Day Policy", icon: Warning, tone: "red",
       items: [
         <>{workingSummary.short_days_for_half_leave} short days in a month = <strong>0.5 day leave deduction</strong></>,
-        <>Deducted automatically from casual leave</>,
+        <>Taken from casual leave; from salary only if none is left</>,
       ],
     },
     {
       title: "Permission Hours", icon: Hourglass, tone: "amber",
       items: [
         <>Monthly allowance: <strong>2 hours</strong></>,
-        <>Max per use: <strong>1 hour</strong> (use twice per month)</>,
+        <>Take it <strong>at once or in parts</strong></>,
       ],
     },
     {

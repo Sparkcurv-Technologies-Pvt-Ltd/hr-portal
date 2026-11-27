@@ -20,7 +20,7 @@ export function MyAttendanceTab({ api, user }) {
           </div>
         </div>
       </div>
-      <div className="max-w-md">
+      <div className="max-w-4xl">
         <TimeTrackerCard user={user} api={api} />
       </div>
     </>

@@ -1,3 +1,4 @@
+import { BiometricPreview } from "@/components/common/BiometricPreview";
 import { useState } from "react";
 import { useLocation } from "react-router-dom";
 import { format } from "date-fns";
@@ -227,6 +228,8 @@ export default function AdminDashboard() {
             setDetectingLocation={setDetectingLocation}
           />
         )}
+
+        {activeTab === "attendance" && can("attendance") && <BiometricPreview />}
 
         {/* Permissions Tab */}
         {activeTab === "permissions" && (isAdmin || isManager) && (

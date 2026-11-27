@@ -30,7 +30,7 @@ export function SalaryTab({ salaryStructure }) {
                 {salaryStructure.earnings?.map((e, i) => (
                   <tr key={i} className="table-row">
                     <td className="table-cell font-medium text-gray-900">{e.name}</td>
-                    <td className="table-cell text-gray-500">{e.percentage}%</td>
+                    <td className="table-cell text-gray-500">{e.percentage ? `${e.percentage}%` : "Balance amount"}</td>
                     <td className="table-cell text-right font-medium">₹{e.amount?.toLocaleString()}</td>
                   </tr>
                 ))}

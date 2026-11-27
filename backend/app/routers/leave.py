@@ -21,7 +21,7 @@ leave_router = APIRouter(prefix="/leave")
 @leave_router.get("/balance")
 async def get_leave_balance(request: Request):
     user = await get_current_user(request)
-    return {"casual": user.get("casual_leave"), "sick": user.get("sick_leave"), "loss_of_pay": user.get("loss_of_pay", 0), "wfh_limit": user.get("wfh_limit")}
+    return {"casual": user.get("casual_leave"), "sick": user.get("sick_leave"), "marriage": user.get("marriage_leave") or 0, "loss_of_pay": user.get("loss_of_pay", 0), "wfh_limit": user.get("wfh_limit")}
 
 @leave_router.post("/request")
 async def create_leave_request(leave_data: LeaveRequest, request: Request):
@@ -48,30 +48,16 @@ async def create_leave_request(leave_data: LeaveRequest, request: Request):
     if working_days == 0:
         raise HTTPException(status_code=400, detail="Selected dates only contain weekends/holidays")
 
-    # Monthly leave limit check (1.5 days per month) - skip for loss_of_pay
     if leave_data.leave_type != "loss_of_pay":
-        month_start = start.strftime("%Y-%m") + "-01"
-        month_num = start.month
-        year_num = start.year
-        if month_num == 12:
-            month_end = f"{year_num + 1}-01-01"
-        else:
-            month_end = f"{year_num}-{month_num + 1:02d}-01"
-
-        used_this_month = await execute_query(
-            "SELECT COALESCE(SUM(days), 0) as total FROM leave_requests WHERE user_id = %s AND start_date >= %s AND start_date < %s AND status IN ('pending', 'approved') AND leave_type != 'loss_of_pay'",
-            (user["id"], month_start, month_end), fetch_one=True
-        )
-        used = float(used_this_month["total"]) if used_this_month else 0
-        if used + working_days > 1.5:
-            remaining = max(0, 1.5 - used)
-            raise HTTPException(status_code=400, detail=f"Monthly leave limit is 1.5 days. Used: {used}, Remaining: {remaining}")
-
-        # Check leave balance
+        # Only the balance limits leave. Days already waiting for approval are spoken for.
         leave_field = f"{leave_data.leave_type}_leave"
-        current_balance = float(user.get(leave_field) or 0)
-        if working_days > current_balance:
-            raise HTTPException(status_code=400, detail=f"Insufficient {leave_data.leave_type} leave balance")
+        waiting = await execute_query(
+            "SELECT COALESCE(SUM(days), 0) AS total FROM leave_requests WHERE user_id = %s AND leave_type = %s AND status = 'pending'",
+            (user["id"], leave_data.leave_type), fetch_one=True
+        )
+        available = float(user.get(leave_field) or 0) - float(waiting["total"])
+        if working_days > available:
+            raise HTTPException(status_code=400, detail=f"Insufficient {leave_data.leave_type} leave balance. Available: {max(0, available):g} day(s)")
 
     leave_id = await execute_query(
         """INSERT INTO leave_requests (user_id, user_name, user_email, leave_type, start_date, end_date, days, reason, status, created_at, is_half_day)
@@ -112,22 +98,6 @@ async def get_my_leave_requests(request: Request):
             "is_half_day": bool(r.get("is_half_day", 0))
         })
     return result
-
-@leave_router.get("/monthly-usage")
-async def get_monthly_leave_usage(request: Request):
-    user = await get_current_user(request)
-    now = datetime.now(timezone.utc)
-    month_start = f"{now.year}-{now.month:02d}-01"
-    if now.month == 12:
-        month_end = f"{now.year + 1}-01-01"
-    else:
-        month_end = f"{now.year}-{now.month + 1:02d}-01"
-    used = await execute_query(
-        "SELECT COALESCE(SUM(days), 0) as total FROM leave_requests WHERE user_id = %s AND start_date >= %s AND start_date < %s AND status IN ('pending', 'approved') AND leave_type != 'loss_of_pay'",
-        (user["id"], month_start, month_end), fetch_one=True
-    )
-    used_days = float(used["total"]) if used else 0
-    return {"monthly_limit": 1.5, "used": used_days, "remaining": max(0, 1.5 - used_days)}
 
 @leave_router.delete("/{leave_id}")
 async def cancel_leave_request(leave_id: str, request: Request):

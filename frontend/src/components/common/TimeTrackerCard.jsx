@@ -260,14 +260,12 @@ export function TimeTrackerCard({ user, api }) {
   const currentWorkingHours = elapsedTime / 3600;
   const requiredHours = attendanceStatus.effective_required_hours ?? 8;
   const permissionMinutesToday = attendanceStatus.permission_minutes_today || 0;
-  const isShortDay = currentWorkingHours < requiredHours && attendanceStatus.clocked_in;
   const onPause = attendanceStatus.on_pause;
   // Logged in and out already today (one Login + one Logout per day)
   const dayComplete = !attendanceStatus.clocked_in && !!attendanceStatus.attendance?.clock_out;
   // Admin can switch the 8-hour Logout rule off per employee
   const fullDayRequired = attendanceStatus.full_day_required !== false;
 
-  const progressPct = Math.min(100, (currentWorkingHours / requiredHours) * 100);
   const reachedMinimum = currentWorkingHours >= requiredHours;
   const flexTotalSeconds = timerStatus.total_seconds + (timerStatus.is_running ? liveElapsed : 0);
 
@@ -279,7 +277,15 @@ export function TimeTrackerCard({ user, api }) {
       : dayComplete
         ? { tone: "tone-blue", label: "Logged out", pulse: false }
         : { tone: "", label: "Not logged in", pulse: false };
-  const timerColor = onPause ? "var(--tone)" : "var(--text-primary)";
+
+  // Progress bar: worked time against the required day (frozen while paused or after Logout)
+  const openPause = onPause ? attendanceStatus.attendance?.pauses?.find(p => !p.end) : null;
+  const workedHours = dayComplete
+    ? attendanceStatus.attendance.working_hours || 0
+    : openPause
+      ? Math.max(0, (new Date(openPause.start) - new Date(attendanceStatus.attendance.clock_in)) / 3600000 - (attendanceStatus.attendance.total_pause_minutes || 0) / 60)
+      : attendanceStatus.clocked_in ? currentWorkingHours : 0;
+  const ringPct = requiredHours > 0 ? Math.min(100, (workedHours / requiredHours) * 100) : 0;
 
   const fmtClock = (iso) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   const att = attendanceStatus.attendance;
@@ -292,54 +298,49 @@ export function TimeTrackerCard({ user, api }) {
   return (
     <div
       data-testid="time-tracker-card"
-      className="relative p-5 sm:p-6"
+      className="relative overflow-hidden"
       style={{ background: 'var(--surface)', border: '1px solid var(--border-color)', borderRadius: 'var(--radius-card)', boxShadow: 'var(--shadow-md)' }}
     >
-      {/* Header: title, shift, live status */}
-      <div className="flex items-start justify-between gap-3 mb-5">
-        <div className="flex items-center gap-3 min-w-0">
-          <span className="stat-icon tone-blue">
-            <Clock className="h-5 w-5" weight="duotone" />
-          </span>
-          <div className="min-w-0">
-            <h2 className="text-base font-bold font-['Outfit'] leading-tight" style={{ color: 'var(--text-primary)' }}>Time Tracker</h2>
-            {myShift && myShift.is_set ? (
-              <p className="text-xs font-medium mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                Shift {myShift.start_time} – {myShift.end_time}
-              </p>
-            ) : (
-              <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>Today's workday</p>
-            )}
+      <div className="grid grid-cols-1 lg:grid-cols-2">
+      {/* Left: dark panel with the time and progress */}
+      <div className="p-5 sm:p-6 flex flex-col text-white" style={{ background: 'linear-gradient(135deg, #0B1B5C 0%, #0A1FA8 100%)' }}>
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="flex items-center justify-center w-10 h-10 rounded-xl" style={{ background: 'rgba(255,255,255,.14)' }}>
+              <Clock className="h-5 w-5" weight="duotone" />
+            </span>
+            <div className="min-w-0">
+              <h2 className="text-base font-bold font-['Outfit'] leading-tight text-white">Time Tracker</h2>
+              <p className="text-xs mt-0.5 text-white/70">{myShift && myShift.is_set ? `Shift ${myShift.start_time} – ${myShift.end_time}` : "Today's workday"}</p>
+            </div>
           </div>
+          <span data-testid="tracker-status-pill" className={`chip ${status.tone} flex-shrink-0`} style={{ padding: '5px 11px' }}>
+            <span
+              className={`w-1.5 h-1.5 rounded-full ${status.pulse ? 'animate-pulse-dot' : ''}`}
+              style={{ background: status.tone ? 'var(--tone)' : 'var(--text-subtle)' }}
+            />
+            {status.label}
+          </span>
         </div>
-        <span data-testid="tracker-status-pill" className={`chip ${status.tone} flex-shrink-0`} style={{ padding: '5px 11px' }}>
-          <span
-            className={`w-1.5 h-1.5 rounded-full ${status.pulse ? 'animate-pulse-dot' : ''}`}
-            style={{ background: status.tone ? 'var(--tone)' : 'var(--text-subtle)' }}
-          />
-          {status.label}
-        </span>
-      </div>
 
-      {/* Timer Display */}
-      <div
-        className={`rounded-2xl px-4 py-6 text-center mb-5 ${status.tone}`}
-        style={{
-          background: onPause ? 'var(--tone-bg)' : 'var(--surface-elevated)',
-          border: '1px solid var(--border-subtle)',
-        }}
-      >
-        <p className="text-[11px] font-bold uppercase tracking-[0.12em]" style={{ color: onPause ? 'var(--tone)' : 'var(--text-muted)' }}>
-          {onPause ? "Paused (Travel/Away)" : attendanceStatus.clocked_in ? "Logged In Time" : dayComplete ? "Worked Today" : "Not Logged In"}
-        </p>
-        <div
-          className="font-['JetBrains_Mono'] font-medium text-[44px] sm:text-[54px] leading-none tracking-tight mt-3 tabular-nums"
-          style={{ color: timerColor }}
-        >
-          {onPause ? formatTime(pauseElapsedTime) : dayComplete ? formatTime(Math.round((attendanceStatus.attendance.working_hours || 0) * 3600)) : formatTime(elapsedTime)}
+        <div className="flex-1 flex flex-col justify-center pt-4">
+          <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-white/60">
+            {onPause ? "Paused" : attendanceStatus.clocked_in ? "Logged In Time" : dayComplete ? "Worked Today" : "Not Logged In"}
+          </p>
+          <div className="font-['JetBrains_Mono'] font-medium text-[46px] sm:text-[56px] leading-none tracking-tight mt-2 tabular-nums" style={{ color: onPause ? '#5EEAD4' : '#fff' }}>
+            {onPause ? formatTime(pauseElapsedTime) : dayComplete ? formatTime(Math.round((attendanceStatus.attendance.working_hours || 0) * 3600)) : formatTime(elapsedTime)}
+          </div>
+          <div
+            className="mt-4 h-2.5 rounded-full overflow-hidden" style={{ background: 'rgba(255,255,255,.18)' }}
+            data-testid="tracker-ring"
+            role="progressbar" aria-label="Progress toward the workday" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(ringPct)}
+          >
+            <div className="h-full rounded-full" style={{ width: `${ringPct}%`, background: onPause ? '#2DD4BF' : workedHours >= requiredHours ? '#4ADE80' : '#60A5FA', transition: 'width .6s ease' }} />
+          </div>
+          <p className="text-xs mt-2 text-white/70"><span className="font-bold text-white">{Math.floor(ringPct)}%</span> of {formatHours(requiredHours)}</p>
         </div>
         {attendanceStatus.clocked_in && !onPause && (
-          <p data-testid="min-hours-status" className="text-xs font-semibold mt-3" style={{ color: reachedMinimum ? 'var(--status-success)' : 'var(--status-error)' }}>
+          <p data-testid="min-hours-status" className="text-xs font-semibold mt-3" style={{ color: reachedMinimum ? '#86EFAC' : '#FCA5A5' }}>
             {reachedMinimum
               ? `Minimum ${formatHours(requiredHours)} reached`
               : fullDayRequired
@@ -348,46 +349,42 @@ export function TimeTrackerCard({ user, api }) {
           </p>
         )}
         {permissionMinutesToday > 0 && attendanceStatus.clocked_in && !onPause && (
-          <p data-testid="permission-adjustment-note" className="text-xs mt-1.5 tone-teal" style={{ color: 'var(--tone)' }}>
+          <p data-testid="permission-adjustment-note" className="text-xs mt-1.5" style={{ color: '#99F6E4' }}>
             {permissionMinutesToday}min approved permission today — required workday reduced to {formatHours(requiredHours)}
           </p>
         )}
         {attendanceStatus.is_half_day_today && attendanceStatus.clocked_in && !onPause && (
-          <p data-testid="half-day-adjustment-note" className="text-xs mt-1.5 tone-teal" style={{ color: 'var(--tone)' }}>
+          <p data-testid="half-day-adjustment-note" className="text-xs mt-1.5" style={{ color: '#99F6E4' }}>
             Approved half-day leave today — required workday reduced to {formatHours(requiredHours)}
           </p>
         )}
         {onPause && (
-          <p className="text-xs mt-3" style={{ color: 'var(--tone)' }}>Paused time is excluded from your 8h day</p>
+          <p className="text-xs mt-3" style={{ color: '#99F6E4' }}>Paused time is excluded from your 8h day</p>
         )}
         {!attendanceStatus.clocked_in && (
-          <p className="text-xs mt-3" style={{ color: 'var(--text-muted)' }}>{attendanceStatus.attendance?.clock_out ? "Logged out for today" : "Log in to start today's timer"}</p>
+          <p className="text-xs mt-3 text-white/70">{attendanceStatus.attendance?.clock_out ? "Logged out for today" : "Log in to start today's timer"}</p>
         )}
       </div>
 
-      {/* Progress toward the required day */}
-      {attendanceStatus.clocked_in && !onPause && (
-        <div className="mb-5">
-          <div className="flex items-baseline justify-between text-xs mb-2">
-            <span className="font-semibold" style={{ color: 'var(--text-secondary)' }}>Progress</span>
-            <span style={{ color: 'var(--text-muted)' }}>
-              <span className="font-bold" style={{ color: 'var(--text-primary)' }}>{progressPct.toFixed(0)}%</span> of {formatHours(requiredHours)}
-            </span>
-          </div>
-          <div className="w-full h-2.5 rounded-full overflow-hidden" style={{ background: 'var(--brand-primary-light)' }}>
+      {/* Right: today's times and the buttons */}
+      <div className="p-5 sm:p-6 flex flex-col justify-center">
+      {/* Today's Summary */}
+      {att && (
+        <div className="grid grid-cols-3 gap-2 mb-5">
+          {summaryTiles.map(({ key, label, value, icon: Icon, tone }) => (
             <div
-              className="h-full rounded-full transition-all"
-              style={{
-                width: `${progressPct}%`,
-                background: isShortDay ? 'var(--brand-gradient)' : 'var(--status-success)',
-              }}
-            />
-          </div>
-          <div className="flex justify-between gap-2 text-[11px] mt-1.5" style={{ color: 'var(--text-subtle)' }}>
-            <span>0h</span>
-            <span className="text-center">Login → Logout</span>
-            <span>{formatHours(requiredHours)}</span>
-          </div>
+              key={key}
+              data-testid={`tracker-summary-${key}`}
+              className={`flex flex-col items-center text-center rounded-xl px-1 py-2.5 ${tone}`}
+              style={{ background: 'var(--surface-elevated)', border: '1px solid var(--border-subtle)' }}
+            >
+              <p className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide" style={{ color: 'var(--text-muted)' }}>
+                <Icon className="h-3.5 w-3.5" weight="duotone" style={{ color: 'var(--tone)' }} />
+                {label}
+              </p>
+              <p className="text-sm font-bold mt-1 whitespace-nowrap" style={{ color: 'var(--text-primary)' }}>{value}</p>
+            </div>
+          ))}
         </div>
       )}
 
@@ -508,6 +505,9 @@ export function TimeTrackerCard({ user, api }) {
         )}
       </div>
 
+      </div>
+      </div>
+
       {/* Emergency Logout Dialog */}
       <Dialog open={showEmergencyDialog} onOpenChange={(open) => { setShowEmergencyDialog(open); if (!open) setEmergencyReason(""); }}>
         <DialogContent data-testid="emergency-clockout-dialog" className="sm:max-w-md rounded-2xl">
@@ -558,33 +558,9 @@ export function TimeTrackerCard({ user, api }) {
         </DialogContent>
       </Dialog>
 
-      {/* Today's Summary */}
-      {att && (
-        <div className="mt-5 pt-5" style={{ borderTop: '1px solid var(--border-subtle)' }}>
-          <div className="grid grid-cols-2 gap-2.5">
-            {summaryTiles.map(({ key, label, value, icon: Icon, tone, alert }) => (
-              <div
-                key={key}
-                data-testid={`tracker-summary-${key}`}
-                className={`flex items-center gap-2.5 rounded-xl p-3 ${tone}`}
-                style={{ background: 'var(--surface-elevated)', border: '1px solid var(--border-subtle)' }}
-              >
-                <span className="flex items-center justify-center w-8 h-8 rounded-lg flex-shrink-0" style={{ background: 'var(--tone-bg)', color: 'var(--tone)' }}>
-                  <Icon className="h-4 w-4" weight="duotone" />
-                </span>
-                <div className="min-w-0">
-                  <p className="text-[11px] font-semibold uppercase tracking-wide" style={{ color: 'var(--text-muted)' }}>{label}</p>
-                  <p className="text-sm font-bold truncate" style={{ color: alert ? 'var(--status-error)' : 'var(--text-primary)' }}>{value}</p>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
       {/* Flexible Timer (only when admin enabled) */}
       {user?.timer_access_enabled && (
-        <div data-testid="manager-flexible-timer-section" className="mt-5 pt-5 tone-violet" style={{ borderTop: '1px solid var(--border-subtle)' }}>
+        <div data-testid="manager-flexible-timer-section" className="p-5 sm:p-6 tone-violet" style={{ borderTop: '1px solid var(--border-subtle)' }}>
           <div className="flex items-center gap-2.5 mb-3">
             <span className="flex items-center justify-center w-8 h-8 rounded-lg" style={{ background: 'var(--tone-bg)', color: 'var(--tone)' }}>
               <Timer className="h-4 w-4" weight="duotone" />

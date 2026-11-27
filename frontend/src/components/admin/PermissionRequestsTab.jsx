@@ -24,7 +24,7 @@ export function PermissionRequestsTab({ api, permissionRequests, fetchData }) {
       <div className="flex items-end justify-between mb-6">
         <div>
           <h1 className="font-bold text-slate-900 font-['Outfit'] tracking-tight">Permission Requests</h1>
-          <p className="text-slate-500 mt-1 text-sm">Short-absence requests — 2 hours per month per employee, max 1 hour per use</p>
+          <p className="text-slate-500 mt-1 text-sm">Short-absence requests — 2 hours per month per employee, taken at once or in parts</p>
         </div>
       </div>
 

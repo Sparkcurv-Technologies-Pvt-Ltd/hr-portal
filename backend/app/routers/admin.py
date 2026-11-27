@@ -13,7 +13,7 @@ from typing import Optional
 
 from fastapi import APIRouter, File, HTTPException, Request, Response, UploadFile
 
-from app.core.config import APP_TIMEZONE, DEFAULT_SHIFT_END, DEFAULT_SHIFT_START, MONTHLY_PERMISSION_HOURS, REQUEST_NOTIFY_EMAILS, WORKING_DAYS_PER_MONTH
+from app.core.config import APP_TIMEZONE, DEFAULT_SHIFT_END, DEFAULT_SHIFT_START, MONTHLY_PERMISSION_HOURS, REQUEST_NOTIFY_EMAILS
 from app.core import email_settings
 from app.core.email import _cr_email_html, _request_email_html, _send_email
 from app.core.log import logger
@@ -25,10 +25,10 @@ from app.schemas.auth import UserRegister
 from app.schemas.employees import ApprovalLimits, EmployeeUpdate, ReportingManagerAssign, PasswordReset, SalaryUpdate, ShiftAssign
 from app.schemas.leave import LeaveBalanceUpdate
 from app.schemas.payroll import BulkPayrollGenerate, CustomDeductionCreate, PayslipGenerate
-from app.services import approval_flow, approval_limits
+from app.services import approval_flow, approval_limits, leave_policy
 from app.services.geofence import get_office_settings
 from app.services.media import _get_image_db, _save_image_db
-from app.services.payroll import _get_salary_components, _run_bulk_payroll, email_payslips_in_background, send_payslip_email
+from app.services.payroll import month_deductions, _get_salary_components, _run_bulk_payroll, email_payslips_in_background, send_payslip_email
 
 
 admin_router = APIRouter(prefix="/admin")
@@ -65,7 +65,7 @@ async def get_all_employees(request: Request):
     full_access = viewer.get("role") == "admin" and not viewer.get("_granted")
     # a granted viewer carries role "admin" for this request, so read their grants from the real account
     perms = {} if full_access else await effective_module_permissions(await get_current_user(request))
-    rows = await execute_query("SELECT id, email, name, role, department, position, avatar_url, created_at, casual_leave, sick_leave, loss_of_pay, permission_hours, half_day_leave, shift, basic_salary, employee_code, wfh_limit, gps_tracking_enabled, timer_access_enabled, full_day_required, email_notifications, reporting_manager_id, is_cr_approver, date_of_birth FROM users ORDER BY created_at DESC", fetch_all=True)
+    rows = await execute_query("SELECT id, email, name, role, department, position, avatar_url, created_at, casual_leave, sick_leave, marriage_leave, date_of_joining, loss_of_pay, permission_hours, half_day_leave, shift, basic_salary, employee_code, wfh_limit, gps_tracking_enabled, timer_access_enabled, full_day_required, email_notifications, reporting_manager_id, is_cr_approver, date_of_birth FROM users ORDER BY created_at DESC", fetch_all=True)
     mute_rows = await execute_query("SELECT user_id, category FROM user_email_mutes", fetch_all=True)
     muted_by_user = {}
     for m in (mute_rows or []):
@@ -104,6 +104,9 @@ async def create_employee(user_data: UserRegister, request: Request):
 
     role = user_data.role if user_data.role in ("employee", "manager") else "employee"
     manager_id = await _require_reporting_manager(user_data.reporting_manager_id)
+    joined = user_data.date_of_joining or leave_policy.today()
+    leave_year = max(joined.year, leave_policy.today().year)
+    allowance = leave_policy.entitlement(joined, leave_year)
     hashed = hash_password(user_data.password)
 
     # Generate next employee code (SC24001, SC24002, ...) or use provided
@@ -124,13 +127,13 @@ async def create_employee(user_data: UserRegister, request: Request):
         employee_code = f"SC{next_num}"
 
     user_id = await execute_query(
-        """INSERT INTO users (email, password_hash, name, role, department, position, avatar_url, created_at, casual_leave, sick_leave, loss_of_pay, permission_hours, half_day_leave, shift, employee_code, wfh_limit, date_of_birth, reporting_manager_id)
-           VALUES (%s, %s, %s, %s, %s, %s, '', %s, 12, 3, 0, %s, 0, '', %s, 4, %s, %s)""",
-        (email, hashed, user_data.name, role, user_data.department, user_data.position, datetime.now(timezone.utc).isoformat(), MONTHLY_PERMISSION_HOURS, employee_code, user_data.date_of_birth, manager_id),
+        """INSERT INTO users (email, password_hash, name, role, department, position, avatar_url, created_at, casual_leave, sick_leave, loss_of_pay, permission_hours, half_day_leave, shift, employee_code, wfh_limit, date_of_birth, reporting_manager_id, date_of_joining, leave_year)
+           VALUES (%s, %s, %s, %s, %s, %s, '', %s, %s, %s, 0, %s, 0, '', %s, 4, %s, %s, %s, %s)""",
+        (email, hashed, user_data.name, role, user_data.department, user_data.position, datetime.now(timezone.utc).isoformat(), allowance["casual"], allowance["sick"], MONTHLY_PERMISSION_HOURS, employee_code, user_data.date_of_birth, manager_id, joined.isoformat(), leave_year),
         last_id=True
     )
 
-    return {"id": str(user_id), "email": email, "name": user_data.name, "role": role, "department": user_data.department, "position": user_data.position, "avatar_url": "", "casual_leave": None, "sick_leave": None, "loss_of_pay": 0, "permission_hours": MONTHLY_PERMISSION_HOURS, "half_day_leave": 0, "shift": "", "employee_code": employee_code, "wfh_limit": None, "date_of_birth": user_data.date_of_birth}
+    return {"id": str(user_id), "email": email, "name": user_data.name, "role": role, "department": user_data.department, "position": user_data.position, "avatar_url": "", "casual_leave": allowance["casual"], "sick_leave": allowance["sick"], "date_of_joining": joined.isoformat(), "loss_of_pay": 0, "permission_hours": MONTHLY_PERMISSION_HOURS, "half_day_leave": 0, "shift": "", "employee_code": employee_code, "wfh_limit": None, "date_of_birth": user_data.date_of_birth}
 
 async def _require_reporting_manager(manager_id: Optional[int], employee_id: Optional[int] = None) -> int:
     """Every employee needs a reporting manager: any existing person other than themselves."""
@@ -380,7 +383,7 @@ async def update_leave_balance(employee_id: str, data: LeaveBalanceUpdate, reque
         raise HTTPException(status_code=404, detail="Employee not found")
     fields, values = [], []
     # All fields: sent as null = clear to null, not sent = skip
-    for field in ["casual_leave", "sick_leave", "loss_of_pay", "permission_hours", "wfh_limit"]:
+    for field in ["casual_leave", "sick_leave", "marriage_leave", "loss_of_pay", "permission_hours", "wfh_limit"]:
         if field in data.model_fields_set:
             fields.append(f"{field} = %s"); values.append(getattr(data, field))
     if not fields:
@@ -393,7 +396,7 @@ async def update_leave_balance(employee_id: str, data: LeaveBalanceUpdate, reque
 async def get_employee_leave_balance(employee_id: str, request: Request):
     await require_permission(request, "employees", "view")
     emp = await execute_query(
-        "SELECT casual_leave, sick_leave, loss_of_pay, permission_hours, wfh_limit FROM users WHERE id = %s",
+        "SELECT casual_leave, sick_leave, marriage_leave, loss_of_pay, permission_hours, wfh_limit FROM users WHERE id = %s",
         (int(employee_id),), fetch_one=True
     )
     if not emp:
@@ -744,48 +747,7 @@ async def generate_payslip(data: PayslipGenerate, request: Request):
     if existing:
         raise HTTPException(status_code=400, detail="Payslip already exists for this month")
 
-    deductions = []
-    total_deductions = 0
-    month_start = datetime(data.year, data.month, 1, tzinfo=timezone.utc)
-    month_end = datetime(data.year + 1, 1, 1, tzinfo=timezone.utc) if data.month == 12 else datetime(data.year, data.month + 1, 1, tzinfo=timezone.utc)
-    per_day_salary = basic_salary / WORKING_DAYS_PER_MONTH
-    half_day_salary = per_day_salary / 2
-
-    # Half-day deductions
-    leave_deds = await execute_query(
-        "SELECT amount FROM leave_deductions WHERE user_id = %s AND date >= %s AND date < %s",
-        (int(data.employee_id), month_start.isoformat(), month_end.isoformat()), fetch_all=True
-    )
-    half_day_amount = sum(d.get("amount", 0) for d in (leave_deds or []))
-    if half_day_amount > 0:
-        amount = half_day_amount * half_day_salary
-        deductions.append({"description": f"Half-day deduction ({half_day_amount} days)", "amount": round(amount, 2)})
-        total_deductions += amount
-
-    # LOP deductions
-    lop_leaves = await execute_query(
-        "SELECT days FROM leave_requests WHERE user_id = %s AND status = 'approved' AND leave_type = 'loss_of_pay' AND start_date >= %s AND start_date < %s",
-        (int(data.employee_id), month_start.strftime("%Y-%m-%d"), month_end.strftime("%Y-%m-%d")), fetch_all=True
-    )
-    lop_days = sum(leave.get("days", 0) for leave in (lop_leaves or []))
-    if lop_days > 0:
-        lop_amount = lop_days * per_day_salary
-        deductions.append({"description": f"Loss of Pay ({lop_days} days)", "amount": round(lop_amount, 2)})
-        total_deductions += lop_amount
-
-    # Custom deductions (PF, ESI, TDS, etc.)
-    custom_deds = await execute_query(
-        "SELECT * FROM custom_deductions WHERE user_id = %s AND is_active = 1",
-        (int(data.employee_id),), fetch_all=True
-    )
-    for cd in (custom_deds or []):
-        if cd.get("is_percentage") and cd.get("percentage", 0) > 0:
-            ded_amount = round(basic_salary * cd["percentage"] / 100, 2)
-        else:
-            ded_amount = cd.get("amount", 0)
-        if ded_amount > 0:
-            deductions.append({"description": cd["deduction_name"], "amount": round(ded_amount, 2)})
-            total_deductions += ded_amount
+    deductions, total_deductions = await month_deductions(int(data.employee_id), basic_salary, data.month, data.year)
 
     month_names = ["", "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
     net_pay = basic_salary - total_deductions
@@ -1015,11 +977,16 @@ async def payroll_summary(request: Request, year: Optional[int] = None):
         (year,), fetch_one=True
     )
 
-    # Payroll runs
+    # Payroll runs: who ran each month, with totals from the payslips that exist now
     runs = await execute_query(
         "SELECT * FROM payroll_runs WHERE year = %s ORDER BY month DESC",
         (year,), fetch_all=True
     )
+    by_month = {m["month"]: m for m in (monthly or [])}
+    for run in (runs or []):
+        m = by_month.get(run["month"])
+        run["total_employees"] = m["emp_count"] if m else 0
+        run["total_gross"], run["total_deductions"], run["total_net"] = (float(m[k] or 0) for k in ("total_gross", "total_ded", "total_net")) if m else (0.0, 0.0, 0.0)
 
     month_names = ["", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
     monthly_data = []

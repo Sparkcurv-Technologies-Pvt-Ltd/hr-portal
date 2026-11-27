@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { holidayDateSet, isOffDay } from "@/lib/workdays";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -12,7 +12,7 @@ import { toast } from "sonner";
 import { format } from "date-fns";
 import {
   CalendarBlank, TreePalm, Heartbeat, ClockCounterClockwise, CalendarCheck,
-  CaretDown, Hourglass, Warning, Timer, CurrencyCircleDollar, Clock
+  CaretDown, Hourglass, Warning, Timer, CurrencyCircleDollar, Clock, Laptop
 } from "@phosphor-icons/react";
 import { TimeTrackerCard } from "@/components/common/TimeTrackerCard";
 import { TeamEventsWidget } from "@/components/common/TeamEventsWidget";
@@ -24,12 +24,20 @@ import { approvalStageText } from "@/lib/approval";
 
 export function DashboardTab({
   user, api, leaveBalance, leaveRequests, attendanceHistory, permissionBalance,
-  permissionRequests, workingSummary, monthlyLeaveUsage, leaveForm, setLeaveForm, permissionForm,
-  setPermissionForm, loading, setLoading, fetchData, holidays
+  permissionRequests, workingSummary, leaveForm, setLeaveForm, permissionForm,
+  setPermissionForm, loading, setLoading, fetchData, holidays, openRequest, onRequestOpened, onApplyWfh
 }) {
   const offDays = holidayDateSet(holidays);
   const [leaveDialogOpen, setLeaveDialogOpen] = useState(false);
   const [permissionDialogOpen, setPermissionDialogOpen] = useState(false);
+
+  // The side menu's apply items open a form here
+  useEffect(() => {
+    if (!openRequest) return;
+    if (openRequest === "leave") setLeaveDialogOpen(true);
+    if (openRequest === "permission") setPermissionDialogOpen(true);
+    onRequestOpened();
+  }, [openRequest, onRequestOpened]);
 
   const handleLeaveRequest = async () => {
     if (!leaveForm.start_date || !leaveForm.reason) {
@@ -147,73 +155,13 @@ export function DashboardTab({
         </div>
       </div>
 
-      <TeamEventsWidget api={api} />
+      {/* Time tracker comes first */}
+      <div className="mb-6">
+        <TimeTrackerCard user={user} api={api} />
+      </div>
 
-      {/* Working Hours Alert */}
-      {workingSummary && workingSummary.short_days_count > 0 && (
-        <div
-          className="tone-amber mb-6 p-4 rounded-2xl flex items-center gap-3"
-          style={{ background: 'var(--badge-amber-bg)', border: '1px solid var(--badge-amber-border)' }}
-        >
-          <span className="stat-icon tone-amber" style={{ width: 38, height: 38, borderRadius: 12 }}>
-            <Warning className="h-5 w-5" weight="duotone" />
-          </span>
-          <div>
-            <p className="font-semibold text-slate-900 text-sm">
-              You have {workingSummary.short_days_count} short working day(s) this month
-            </p>
-            <p className="text-sm text-slate-600">
-              {workingSummary.short_days_count >= 3
-                ? `${Math.floor(workingSummary.short_days_count / 3) * 0.5} half-day(s) have been deducted from your casual leave.`
-                : `${3 - (workingSummary.short_days_count % 3)} more short day(s) will result in 0.5 day leave deduction.`
-              }
-            </p>
-          </div>
-        </div>
-      )}
-
-      {/* Grid Layout */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
-        {/* Time tracker — the hero card of the day */}
-        <div className="xl:col-span-5">
-          <TimeTrackerCard user={user} api={api} />
-        </div>
-
-        {/* Balances, requests and hours chart */}
-        <div className="xl:col-span-7 flex flex-col gap-5">
-          <div className="grid grid-cols-2 gap-4">
-            <StatCard
-              icon={TreePalm}
-              tone="blue"
-              label="Casual Leave"
-              value={leaveBalance.casual ?? <span className="text-base font-semibold text-slate-400">Not set</span>}
-              sub={leaveBalance.casual !== null && leaveBalance.casual !== undefined ? "days remaining" : "contact admin"}
-            />
-            <StatCard
-              icon={Heartbeat}
-              tone="green"
-              label="Sick Leave"
-              value={leaveBalance.sick ?? <span className="text-base font-semibold text-slate-400">Not set</span>}
-              sub={leaveBalance.sick !== null && leaveBalance.sick !== undefined ? "days remaining" : "contact admin"}
-            />
-            <StatCard
-              icon={Hourglass}
-              tone="amber"
-              label="Permission"
-              value={`${(permissionBalance.remaining_minutes / 60).toFixed(1)}h`}
-              sub={`of ${permissionBalance.monthly_allowance_hours ?? 2} hours remaining · max 1h per use`}
-            />
-            <StatCard
-              icon={CurrencyCircleDollar}
-              tone="red"
-              label="Loss of Pay"
-              value={leaveBalance.loss_of_pay || 0}
-              sub="days taken"
-            />
-          </div>
-
-          {/* Request Buttons */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {/* Apply: kept at the top so it is visible without scrolling */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-6" data-testid="apply-bar">
             <Dialog open={leaveDialogOpen} onOpenChange={setLeaveDialogOpen}>
               <DialogTrigger asChild>
                 <Button
@@ -230,14 +178,6 @@ export function DashboardTab({
                   <DialogTitle className="font-['Outfit'] text-xl">Request Leave</DialogTitle>
                 </DialogHeader>
                 <p className="text-sm text-gray-500 -mt-2">Fill in the details below to submit a leave request.</p>
-                <div
-                  className="grid grid-cols-3 gap-2 rounded-xl p-3 text-center"
-                  style={{ background: 'var(--badge-amber-bg)', border: '1px solid var(--badge-amber-border)', color: 'var(--badge-amber-text)' }}
-                >
-                  <div><p className="text-[11px] font-semibold uppercase tracking-wide opacity-80">Monthly limit</p><p className="text-sm font-bold">1.5 days</p></div>
-                  <div><p className="text-[11px] font-semibold uppercase tracking-wide opacity-80">Used</p><p className="text-sm font-bold">{monthlyLeaveUsage.used}</p></div>
-                  <div><p className="text-[11px] font-semibold uppercase tracking-wide opacity-80">Remaining</p><p className="text-sm font-bold">{monthlyLeaveUsage.remaining}</p></div>
-                </div>
                 <div className="space-y-4 pt-1">
                   <div className="space-y-1.5">
                     <Label className={labelCls}>Leave Type</Label>
@@ -251,6 +191,7 @@ export function DashboardTab({
                       <SelectContent>
                         <SelectItem value="casual">Casual Leave ({leaveBalance.casual ?? "not set"} left)</SelectItem>
                         <SelectItem value="sick">Sick Leave ({leaveBalance.sick ?? "not set"} left)</SelectItem>
+                        <SelectItem value="marriage">Marriage Leave ({leaveBalance.marriage ?? 0} left)</SelectItem>
                         <SelectItem value="loss_of_pay">Loss of Pay</SelectItem>
                       </SelectContent>
                     </Select>
@@ -367,7 +308,7 @@ export function DashboardTab({
                   <DialogTitle className="font-['Outfit'] text-xl">Request Permission</DialogTitle>
                 </DialogHeader>
                 <p className="text-sm text-gray-500 -mt-2">
-                  You have {permissionBalance.remaining_minutes} minutes remaining this month. Max 1 hour per request.
+                  You have {permissionBalance.remaining_minutes} minutes remaining this month. Take them at once or in parts.
                 </p>
                 <div className="space-y-4 pt-2">
                   <div className="space-y-1.5">
@@ -382,6 +323,8 @@ export function DashboardTab({
                       <SelectContent>
                         <SelectItem value="30">30 minutes</SelectItem>
                         <SelectItem value="60">1 hour</SelectItem>
+                          <SelectItem value="90">1 hour 30 minutes</SelectItem>
+                          <SelectItem value="120">2 hours</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
@@ -421,6 +364,70 @@ export function DashboardTab({
                 </div>
               </DialogContent>
             </Dialog>
+            <Button data-testid="apply-wfh-btn" variant="outline" onClick={onApplyWfh} className="w-full h-12 rounded-xl font-semibold bg-white border-slate-200 text-slate-900 hover:bg-slate-50">
+              <Laptop className="h-4 w-4 mr-2 text-teal-600" weight="duotone" />
+              Request WFH
+            </Button>
+          </div>
+
+      <TeamEventsWidget api={api} />
+
+      {/* Working Hours Alert */}
+      {workingSummary && workingSummary.short_days_count > 0 && (
+        <div
+          className="tone-amber mb-6 p-4 rounded-2xl flex items-center gap-3"
+          style={{ background: 'var(--badge-amber-bg)', border: '1px solid var(--badge-amber-border)' }}
+        >
+          <span className="stat-icon tone-amber" style={{ width: 38, height: 38, borderRadius: 12 }}>
+            <Warning className="h-5 w-5" weight="duotone" />
+          </span>
+          <div>
+            <p className="font-semibold text-slate-900 text-sm">
+              You have {workingSummary.short_days_count} short working day(s) this month
+            </p>
+            <p className="text-sm text-slate-600">
+              {workingSummary.short_days_count >= 3
+                ? `${Math.floor(workingSummary.short_days_count / 3) * 0.5} half-day(s) have been deducted from your casual leave.`
+                : `${3 - (workingSummary.short_days_count % 3)} more short day(s) will result in 0.5 day leave deduction.`
+              }
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Grid Layout */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
+        {/* Balances, requests and hours chart */}
+        <div className="xl:col-span-12 flex flex-col gap-5">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <StatCard
+              icon={TreePalm}
+              tone="blue"
+              label="Casual Leave"
+              value={leaveBalance.casual ?? <span className="text-base font-semibold text-slate-400">Not set</span>}
+              sub={leaveBalance.casual !== null && leaveBalance.casual !== undefined ? "days remaining" : "contact admin"}
+            />
+            <StatCard
+              icon={Heartbeat}
+              tone="green"
+              label="Sick Leave"
+              value={leaveBalance.sick ?? <span className="text-base font-semibold text-slate-400">Not set</span>}
+              sub={leaveBalance.sick !== null && leaveBalance.sick !== undefined ? "days remaining" : "contact admin"}
+            />
+            <StatCard
+              icon={Hourglass}
+              tone="amber"
+              label="Permission"
+              value={`${(permissionBalance.remaining_minutes / 60).toFixed(1)}h`}
+              sub={`of ${permissionBalance.monthly_allowance_hours ?? 2} hours remaining this month`}
+            />
+            <StatCard
+              icon={CurrencyCircleDollar}
+              tone="red"
+              label="Loss of Pay"
+              value={leaveBalance.loss_of_pay || 0}
+              sub="days taken"
+            />
           </div>
 
           <HoursChart attendanceHistory={attendanceHistory} />
@@ -481,7 +488,7 @@ export function DashboardTab({
           </SectionHeader>
           <div className="divide-y divide-slate-100 max-h-[320px] overflow-y-auto">
             {permissionRequests.length === 0 ? (
-              <EmptyState compact icon={Timer} tone="amber" title="No permission requests yet" hint="Short time away? Request up to 1 hour at a time." />
+              <EmptyState compact icon={Timer} tone="amber" title="No permission requests yet" hint="Short time away? Request up to your remaining hours." />
             ) : (
               permissionRequests.slice(0, 5).map((perm) => (
                 <div key={perm.id} className="px-5 py-4 hover:bg-slate-50 transition-colors">

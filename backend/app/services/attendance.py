@@ -17,12 +17,15 @@ async def check_and_deduct_half_day_leave(user_id: int):
     short_days_count = result["cnt"] if result else 0
 
     if short_days_count > 0 and short_days_count % SHORT_DAYS_FOR_HALF_LEAVE == 0:
-        await execute_query(
-            "UPDATE users SET casual_leave = casual_leave - 0.5, half_day_leave = half_day_leave + 0.5 WHERE id = %s", (user_id,)
+        # Take half a casual day; salary is cut only when no casual leave is left
+        taken = await execute_query(
+            "UPDATE users SET casual_leave = casual_leave - 0.5, half_day_leave = half_day_leave + 0.5 WHERE id = %s AND casual_leave >= 0.5", (user_id,)
         )
+        kind = "half_day_short_work" if taken else "short_day_salary"
+        reason = f"{'Casual leave' if taken else 'Salary'} deducted for {SHORT_DAYS_FOR_HALF_LEAVE} short working days"
         await execute_query(
             "INSERT INTO leave_deductions (user_id, type, amount, reason, date) VALUES (%s, %s, %s, %s, %s)",
-            (user_id, "half_day_short_work", 0.5, f"Auto-deducted for {SHORT_DAYS_FOR_HALF_LEAVE} short working days", now.isoformat())
+            (user_id, kind, 0.5, reason, now.isoformat())
         )
 
 

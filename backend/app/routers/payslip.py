@@ -18,7 +18,7 @@ payslip_router = APIRouter(prefix="/payslip")
 @payslip_router.get("/my-payslips")
 async def get_my_payslips(request: Request):
     user = await get_current_user(request)
-    rows = await execute_query("SELECT * FROM payslips WHERE employee_id = %s ORDER BY created_at DESC", (user["id"],), fetch_all=True)
+    rows = await execute_query("SELECT * FROM payslips WHERE employee_id = %s ORDER BY year DESC, month DESC", (user["id"],), fetch_all=True)
     result = []
     for ps in (rows or []):
         d = dict(ps)

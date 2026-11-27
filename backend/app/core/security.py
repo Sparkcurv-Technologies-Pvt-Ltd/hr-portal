@@ -43,7 +43,7 @@ def create_refresh_token(user_id: int) -> str:
     return jwt.encode(payload, get_jwt_secret(), algorithm=JWT_ALGORITHM)
 
 # Auth dependency
-USER_COLUMNS = "id, email, name, role, department, position, avatar_url, casual_leave, sick_leave, loss_of_pay, permission_hours, half_day_leave, shift, basic_salary, employee_code, gps_tracking_enabled, timer_access_enabled, full_day_required, vault_editor, reporting_manager_id"
+USER_COLUMNS = "id, email, name, role, department, position, avatar_url, casual_leave, sick_leave, marriage_leave, loss_of_pay, permission_hours, half_day_leave, shift, basic_salary, employee_code, gps_tracking_enabled, timer_access_enabled, full_day_required, vault_editor, reporting_manager_id"
 
 async def user_from_access_token(token: str) -> dict:
     """Resolve a staff access token (cookie or bearer) to the user row; raises 401 for anything invalid."""

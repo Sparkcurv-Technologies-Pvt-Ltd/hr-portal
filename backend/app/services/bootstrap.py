@@ -8,6 +8,8 @@ from app.core.config import DEFAULT_HOLIDAYS, DEFAULT_SALARY_COMPONENTS, FINANCE
 from app.core.log import logger
 from app.core.security import hash_password
 from app.db import execute_query, get_pool
+from app.services.policy_texts import APPROVAL, LEAVE, PERMISSION, WFH
+from app.services.leave_policy import start_leave_renewal
 from app.services.media import _save_image_db
 from app.services.payroll import _payslip_scheduler_loop
 from app.core import email_settings
@@ -603,6 +605,16 @@ async def startup():
                     except Exception as e:
                         logger.warning(f"Could not add {column} to {table}: {e}")
 
+        # Migration: leave allowance (joining date, the year balances belong to, marriage leave)
+        for column in ("date_of_joining VARCHAR(20) DEFAULT NULL", "leave_year INT DEFAULT NULL", "marriage_leave FLOAT DEFAULT 0"):
+            try:
+                await execute_query(f"SELECT {column.split()[0]} FROM users LIMIT 1", fetch_one=True)
+            except Exception:
+                try:
+                    await execute_query(f"ALTER TABLE users ADD COLUMN {column}")
+                except Exception as e:
+                    logger.warning(f"Could not add {column} to users: {e}")
+
         # Migration: vault editors (employees allowed to add credentials and manage the ones they create)
         for table, column, ddl in (("users", "vault_editor", "TINYINT(1) DEFAULT 0"), ("vault_items", "owner_id", "INT DEFAULT NULL")):
             try:
@@ -873,10 +885,10 @@ async def startup():
         if policy_count and policy_count["cnt"] == 0:
             now = datetime.now(timezone.utc).isoformat()
             default_policies = [
-                ("Leave Policy", "Leave", "Casual Leave: 12 days per year\nSick Leave: 3 days per year\nLoss of Pay (LOP): Available when paid leaves are exhausted. Salary will be deducted proportionally for each LOP day taken.\n\nLeave requests must be submitted in advance and approved by your Manager or Admin. Weekends (Saturday & Sunday) and public holidays are excluded from leave day calculations.", "calendar", 1),
-                ("Working Hours", "Attendance", "Working day: 8 hours from Login to Logout\nPauses (travel/away) are not counted toward the 8 hours\n\nEmployees who log out before completing 8 hours will be marked as a 'Short Day'. Every 3 short days will result in an automatic deduction of 0.5 day casual leave.", "clock", 2),
+                LEAVE, WFH, APPROVAL,
+                ("Working Hours", "Attendance", "Working day: 8 hours from Login to Logout\nPauses (travel/away) are not counted toward the 8 hours\n\nEmployees who log out before completing 8 hours will be marked as a 'Short Day'. Every 3 short days will result in an automatic deduction of 0.5 day casual leave. If no casual leave is left, half a day of salary is deducted instead.", "clock", 2),
                 ("Shift Timings", "Shift", "General Shift: 09:30 AM - 05:30 PM\nMorning Shift: 04:00 AM - 12:00 PM\nAfternoon Shift: 12:00 PM - 08:00 PM\nNight Shift: 08:00 PM - 04:00 AM\n\nShift assignments are managed by the Admin. Once assigned, shift changes require Admin approval.", "moon", 4),
-                ("Permission Hours", "Permission", "Monthly allowance: 2 hours\nMaximum per use: 1 hour\n\nPermission requests must be submitted with a valid reason. Unused permission hours do not carry forward to the next month.", "hourglass", 5),
+                PERMISSION,
                 ("Holiday Policy", "Holiday", "The company observes 12 public holidays per year.\nSaturday and Sunday are weekly holidays for all employees.\n\nEmployees cannot clock in on weekends or public holidays. The complete holiday list is available in the Holidays tab.", "flag", 6),
                 ("Payslip", "Payroll", "Payslips are generated monthly by the Admin.\nDeductions include: Half-day deductions for short working days, Loss of Pay deductions.\n\nEmployees can download their payslips in PDF format from the Payslips section.", "receipt", 7),
             ]
@@ -893,6 +905,7 @@ async def startup():
         start_month_end_scheduler()
         start_cm_reminder_scheduler()
         asyncio.create_task(_payslip_scheduler_loop())
+        start_leave_renewal()
         start_reminder_scheduler()
         logger.info("Payslip auto-generation scheduler started (runs daily, generates previous month's payslips on/after the 1st)")
 

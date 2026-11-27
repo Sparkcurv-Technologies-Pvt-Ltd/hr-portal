@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { BiometricPreview } from "@/components/common/BiometricPreview";
+import { useState, useCallback } from "react";
 import { format } from "date-fns";
 import { useAuth } from "@/contexts/AuthContext";
 import { useEmployeeDashboardData } from "@/hooks/useEmployeeDashboardData";
@@ -26,6 +27,14 @@ import { ManagerLeaveWfhTab } from "@/components/employee/ManagerLeaveWfhTab";
 export default function EmployeeDashboard() {
   const { user, logout, api } = useAuth();
   const [activeTab, setActiveTab] = useState("dashboard");
+  const [openRequest, setOpenRequest] = useState(null);   // "leave" | "permission": form to open on the dashboard
+  const clearOpenRequest = useCallback(() => setOpenRequest(null), []);
+  // "apply-…" menu items open a form on the dashboard instead of being tabs of their own
+  const selectTab = (id) => {
+    if (!id.startsWith("apply-")) return setActiveTab(id);
+    setOpenRequest(id.slice("apply-".length));
+    setActiveTab("dashboard");
+  };
   const [sidebarCollapsed, toggleSidebarCollapsed] = useSidebarCollapsed();
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
@@ -33,7 +42,7 @@ export default function EmployeeDashboard() {
   const {
     orgNodes, orgLevels, leaveBalance, leaveRequests, attendanceHistory,
     permissionBalance, permissionRequests, workingSummary, payslips, holidays, policies,
-    wfhBalance, wfhRequests, monthlyLeaveUsage, salaryStructure, myCRs, crTypes, myManager,
+    wfhBalance, wfhRequests, salaryStructure, myCRs, crTypes, myManager,
     fetchData,
   } = useEmployeeDashboardData(api);
 
@@ -66,7 +75,7 @@ export default function EmployeeDashboard() {
         logout={logout}
         isManagerRole={isManagerRole}
         activeTab={activeTab}
-        setActiveTab={setActiveTab}
+        setActiveTab={selectTab}
         sidebarCollapsed={sidebarCollapsed}
         toggleSidebarCollapsed={toggleSidebarCollapsed}
         mobileSidebarOpen={mobileSidebarOpen}
@@ -87,7 +96,6 @@ export default function EmployeeDashboard() {
             permissionBalance={permissionBalance}
             permissionRequests={permissionRequests}
             workingSummary={workingSummary}
-            monthlyLeaveUsage={monthlyLeaveUsage}
             leaveForm={leaveForm}
             setLeaveForm={setLeaveForm}
             permissionForm={permissionForm}
@@ -96,6 +104,9 @@ export default function EmployeeDashboard() {
             setLoading={setLoading}
             fetchData={fetchData}
             holidays={holidays}
+            openRequest={openRequest}
+            onRequestOpened={clearOpenRequest}
+            onApplyWfh={() => setActiveTab("wfh")}
           />
         )}
 
@@ -178,6 +189,8 @@ export default function EmployeeDashboard() {
         {activeTab === "team-leave-wfh" && approves && (
           <ManagerLeaveWfhTab api={api} />
         )}
+        {/* Managers see it under Team Attendance; other Reporting Managers under Team Approvals */}
+        {((activeTab === "team-attendance" && isManagerRole) || (activeTab === "team-leave-wfh" && approves && !isManagerRole)) && <BiometricPreview />}
         </div>
       </main>
     </div>

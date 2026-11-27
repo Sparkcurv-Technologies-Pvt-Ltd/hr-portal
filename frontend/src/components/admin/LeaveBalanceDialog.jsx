@@ -16,6 +16,7 @@ export function LeaveBalanceDialog({ open, onOpenChange, employee, form, setForm
           {[
             { key: "casual_leave", label: "Casual Leave (days)" },
             { key: "sick_leave", label: "Sick Leave (days)" },
+            { key: "marriage_leave", label: "Marriage Leave (days)" },
             { key: "loss_of_pay", label: "Loss of Pay (days)" },
             { key: "permission_hours", label: "Permission Hours" },
             { key: "wfh_limit", label: "WFH Limit (days/month)" },

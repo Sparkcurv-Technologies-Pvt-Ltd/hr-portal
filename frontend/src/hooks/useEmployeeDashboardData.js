@@ -16,7 +16,6 @@ export function useEmployeeDashboardData(api) {
   const [policies, setPolicies] = useState([]);
   const [wfhBalance, setWfhBalance] = useState({ limit: null, used: 0, remaining: null });
   const [wfhRequests, setWfhRequests] = useState([]);
-  const [monthlyLeaveUsage, setMonthlyLeaveUsage] = useState({ monthly_limit: 1.5, used: 0, remaining: 1.5 });
   const [salaryStructure, setSalaryStructure] = useState(null);
   const [myCRs, setMyCRs] = useState([]);
   const [crTypes, setCrTypes] = useState([]);
@@ -24,7 +23,7 @@ export function useEmployeeDashboardData(api) {
 
   const fetchData = useCallback(async () => {
     try {
-      const [balanceRes, requestsRes, historyRes, permBalRes, permReqRes, summaryRes, payslipsRes, holidaysRes, policiesRes, wfhBalRes, wfhReqRes, monthlyUsageRes, salaryRes, crRes, crTypesRes] = await Promise.all([
+      const [balanceRes, requestsRes, historyRes, permBalRes, permReqRes, summaryRes, payslipsRes, holidaysRes, policiesRes, wfhBalRes, wfhReqRes, salaryRes, crRes, crTypesRes] = await Promise.all([
         api.get("/leave/balance"),
         api.get("/leave/my-requests"),
         api.get("/attendance/history"),
@@ -36,7 +35,6 @@ export function useEmployeeDashboardData(api) {
         api.get("/policy/list"),
         api.get("/wfh/balance"),
         api.get("/wfh/my-requests"),
-        api.get("/leave/monthly-usage"),
         api.get("/payslip/my-salary-structure"),
         api.get("/cr/my-requests"),
         api.get("/cr/types")
@@ -52,7 +50,6 @@ export function useEmployeeDashboardData(api) {
       setPolicies(policiesRes.data);
       setWfhBalance(wfhBalRes.data);
       setWfhRequests(wfhReqRes.data);
-      setMonthlyLeaveUsage(monthlyUsageRes.data);
       setSalaryStructure(salaryRes.data);
       setMyCRs(crRes.data);
       setCrTypes(crTypesRes.data);
@@ -80,7 +77,7 @@ export function useEmployeeDashboardData(api) {
   return {
     orgNodes, orgLevels, leaveBalance, leaveRequests, attendanceHistory,
     permissionBalance, permissionRequests, workingSummary, payslips, holidays, policies,
-    wfhBalance, wfhRequests, monthlyLeaveUsage, salaryStructure, myCRs, crTypes, myManager,
+    wfhBalance, wfhRequests, salaryStructure, myCRs, crTypes, myManager,
     fetchData,
   };
 }

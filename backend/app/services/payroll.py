@@ -77,6 +77,46 @@ def _compute_earnings(basic_salary: float, components: list) -> list:
     return result
 
 
+async def month_deductions(employee_id: int, basic_salary: float, month: int, year: int) -> tuple:
+    """``(lines, total)`` taken from one employee's salary for one month."""
+    deductions, total = [], 0
+    start = datetime(year, month, 1, tzinfo=timezone.utc)
+    end = datetime(year + 1, 1, 1, tzinfo=timezone.utc) if month == 12 else datetime(year, month + 1, 1, tzinfo=timezone.utc)
+    per_day = basic_salary / WORKING_DAYS_PER_MONTH
+
+    def add(description: str, amount: float):
+        nonlocal total
+        deductions.append({"description": description, "amount": round(amount, 2)})
+        total += amount
+
+    # Short days: only the ones that could not be taken from casual leave cost salary
+    rows = await execute_query(
+        "SELECT amount FROM leave_deductions WHERE user_id = %s AND type = 'short_day_salary' AND date >= %s AND date < %s",
+        (employee_id, start.isoformat(), end.isoformat()), fetch_all=True
+    )
+    short_days = sum(r.get("amount", 0) for r in (rows or []))
+    if short_days > 0:
+        add(f"Short working days ({short_days:g} day)", short_days * per_day)
+
+    rows = await execute_query(
+        "SELECT days FROM leave_requests WHERE user_id = %s AND status = 'approved' AND leave_type = 'loss_of_pay' AND start_date >= %s AND start_date < %s",
+        (employee_id, start.strftime("%Y-%m-%d"), end.strftime("%Y-%m-%d")), fetch_all=True
+    )
+    lop_days = sum(r.get("days", 0) for r in (rows or []))
+    if lop_days > 0:
+        add(f"Loss of Pay ({lop_days} days)", lop_days * per_day)
+
+    rows = await execute_query("SELECT * FROM custom_deductions WHERE user_id = %s AND is_active = 1", (employee_id,), fetch_all=True)
+    for cd in (rows or []):
+        if cd.get("is_percentage") and cd.get("percentage", 0) > 0:
+            amount = round(basic_salary * cd["percentage"] / 100, 2)
+        else:
+            amount = cd.get("amount", 0)
+        if amount > 0:
+            add(cd["deduction_name"], amount)
+    return deductions, total
+
+
 async def _run_bulk_payroll(month: int, year: int, processed_by_name: str) -> dict:
     """Generates payslips for all salaried non-admin employees for the given month/year. Idempotent (skips existing)."""
     employees = await execute_query(
@@ -96,48 +136,7 @@ async def _run_bulk_payroll(month: int, year: int, processed_by_name: str) -> di
                 continue
 
             basic_salary = employee.get("basic_salary", 0) or 0
-            deductions = []
-            total_deductions = 0
-            month_start = datetime(year, month, 1, tzinfo=timezone.utc)
-            month_end = datetime(year + 1, 1, 1, tzinfo=timezone.utc) if month == 12 else datetime(year, month + 1, 1, tzinfo=timezone.utc)
-            per_day_salary = basic_salary / WORKING_DAYS_PER_MONTH
-            half_day_salary = per_day_salary / 2
-
-            # Half-day deductions
-            leave_deds = await execute_query(
-                "SELECT amount FROM leave_deductions WHERE user_id = %s AND date >= %s AND date < %s",
-                (employee["id"], month_start.isoformat(), month_end.isoformat()), fetch_all=True
-            )
-            half_day_amount = sum(d.get("amount", 0) for d in (leave_deds or []))
-            if half_day_amount > 0:
-                amount = half_day_amount * half_day_salary
-                deductions.append({"description": f"Half-day deduction ({half_day_amount} days)", "amount": round(amount, 2)})
-                total_deductions += amount
-
-            # LOP deductions
-            lop_leaves = await execute_query(
-                "SELECT days FROM leave_requests WHERE user_id = %s AND status = 'approved' AND leave_type = 'loss_of_pay' AND start_date >= %s AND start_date < %s",
-                (employee["id"], month_start.strftime("%Y-%m-%d"), month_end.strftime("%Y-%m-%d")), fetch_all=True
-            )
-            lop_days = sum(leave.get("days", 0) for leave in (lop_leaves or []))
-            if lop_days > 0:
-                lop_amount = lop_days * per_day_salary
-                deductions.append({"description": f"Loss of Pay ({lop_days} days)", "amount": round(lop_amount, 2)})
-                total_deductions += lop_amount
-
-            # Custom deductions (PF, ESI, TDS, etc.)
-            custom_deds = await execute_query(
-                "SELECT * FROM custom_deductions WHERE user_id = %s AND is_active = 1",
-                (employee["id"],), fetch_all=True
-            )
-            for cd in (custom_deds or []):
-                if cd.get("is_percentage") and cd.get("percentage", 0) > 0:
-                    ded_amount = round(basic_salary * cd["percentage"] / 100, 2)
-                else:
-                    ded_amount = cd.get("amount", 0)
-                if ded_amount > 0:
-                    deductions.append({"description": cd["deduction_name"], "amount": round(ded_amount, 2)})
-                    total_deductions += ded_amount
+            deductions, total_deductions = await month_deductions(employee["id"], basic_salary, month, year)
 
             net_pay = basic_salary - total_deductions
 
@@ -158,7 +157,10 @@ async def _run_bulk_payroll(month: int, year: int, processed_by_name: str) -> di
         except Exception as e:
             results["errors"].append(f"{employee['name']}: {str(e)}")
 
-    # Save payroll run
+    # Save payroll run (not when nothing was created, so the earlier record stays)
+    if not generated_ids:
+        results["emailed"] = 0
+        return results
     try:
         await execute_query(
             """INSERT INTO payroll_runs (month, year, total_employees, total_gross, total_deductions, total_net, processed_by, processed_at)
