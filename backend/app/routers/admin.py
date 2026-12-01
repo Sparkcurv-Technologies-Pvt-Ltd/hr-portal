@@ -13,7 +13,7 @@ from typing import Optional
 
 from fastapi import APIRouter, File, HTTPException, Request, Response, UploadFile
 
-from app.core.config import APP_TIMEZONE, DEFAULT_SHIFT_END, DEFAULT_SHIFT_START, MONTHLY_PERMISSION_HOURS, REQUEST_NOTIFY_EMAILS
+from app.core.config import SUPERADMIN_EMAILS, APP_TIMEZONE, DEFAULT_SHIFT_END, DEFAULT_SHIFT_START, MONTHLY_PERMISSION_HOURS, REQUEST_NOTIFY_EMAILS
 from app.core import email_settings
 from app.core.email import _cr_email_html, _request_email_html, _send_email
 from app.core.log import logger
@@ -1320,9 +1320,10 @@ async def reset_portal(body: ResetPortalRequest, request: Request):
             logging.warning(f"Reset: could not clear {table}: {e}")
 
     try:
+        keep = sorted(SUPERADMIN_EMAILS | {"hr@sparkcurv.com"})
         await execute_query(
-            "DELETE FROM users WHERE id != %s AND email NOT IN ('ponish.jino@sparkcurv.com', 'hr@sparkcurv.com')",
-            (int(admin_id),)
+            f"DELETE FROM users WHERE id != %s AND LOWER(email) NOT IN ({','.join(['%s'] * len(keep))})",
+            (int(admin_id), *keep)
         )
         # Access grants must not outlive the deleted accounts
         await execute_query("DELETE FROM user_permissions WHERE user_id NOT IN (SELECT id FROM users)")

@@ -56,7 +56,7 @@ REMINDERS_ENABLED = os.environ.get("REMINDERS_ENABLED", "true").strip().lower() 
 LOGIN_REMINDER_TIME = os.environ.get("LOGIN_REMINDER_TIME", "10:00")   # office time (APP_TIMEZONE), Mon–Fri
 LOGOUT_CHECK_TIME = os.environ.get("LOGOUT_CHECK_TIME", "18:30")      # still logged in after this → notify
 # Superadmins: admins with full access, including Reset Portal Data (comma-separated override in .env)
-SUPERADMIN_EMAILS = {e.strip().lower() for e in os.environ.get("SUPERADMIN_EMAILS", "ponish.jino@sparkcurv.com").split(",") if e.strip()}
+SUPERADMIN_EMAILS = {e.strip().lower() for e in os.environ.get("SUPERADMIN_EMAILS", "ponish.jino@sparkcurv.com,arun@sparkcurv.com,jebin@sparkcurv.com").split(",") if e.strip()}
 
 ROOT_DIR = Path(__file__).parent.parent.parent  # backend/ (the directory server.py lives in)
 
