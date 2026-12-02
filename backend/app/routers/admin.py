@@ -18,9 +18,9 @@ from app.core import email_settings
 from app.core.email import _cr_email_html, _request_email_html, _send_email
 from app.core.log import logger
 from app.core.permissions import GRANTABLE_ROLES, MODULES, can_grant, admin_ids, effective_module_permissions, forbid_granted_on_admin, has_permission, require_any_view, require_permission
-from app.core.security import get_current_user, hash_password, is_superadmin, require_admin, require_superadmin, verify_password
+from app.core.security import get_current_user, hash_password, is_superadmin, require_admin, verify_password
 from app.db import execute_query
-from app.schemas.admin import OfficeSettingsUpdate, OrgNodeCreate, OrgNodeUpdate, ResetPortalRequest
+from app.schemas.admin import OfficeSettingsUpdate, OrgNodeCreate, OrgNodeUpdate
 from app.schemas.auth import UserRegister
 from app.schemas.employees import ApprovalLimits, EmployeeUpdate, ReportingManagerAssign, PasswordReset, SalaryUpdate, ShiftAssign
 from app.schemas.leave import LeaveBalanceUpdate
@@ -1294,46 +1294,3 @@ async def get_attendance_locations(request: Request, date: str = None):
         d["user_id"] = str(d["user_id"])
         result.append(d)
     return result
-
-
-@admin_router.post("/reset-portal")
-async def reset_portal(body: ResetPortalRequest, request: Request):
-    """Superadmin only. Deletes ALL data except the superadmin/HR admin accounts, the caller and the
-    Worker Tree. Requires the caller's password."""
-    user = await require_superadmin(request)
-    admin_id = user.get("id")
-
-    # Verify password before proceeding
-    db_user = await execute_query("SELECT password_hash FROM users WHERE id = %s", (int(admin_id),), fetch_one=True)
-    if not db_user or not verify_password(body.password, db_user["password_hash"]):
-        raise HTTPException(status_code=401, detail="Incorrect password. Reset cancelled.")
-
-    tables_to_clear = [
-        "attendance", "breaks", "leave_requests", "wfh_requests",
-        "permissions", "payslips", "leave_deductions", "custom_deductions",
-        "payroll_runs", "change_requests", "media",
-    ]
-    for table in tables_to_clear:
-        try:
-            await execute_query(f"DELETE FROM `{table}`", ())
-        except Exception as e:
-            logging.warning(f"Reset: could not clear {table}: {e}")
-
-    try:
-        keep = sorted(SUPERADMIN_EMAILS | {"hr@sparkcurv.com"})
-        await execute_query(
-            f"DELETE FROM users WHERE id != %s AND LOWER(email) NOT IN ({','.join(['%s'] * len(keep))})",
-            (int(admin_id), *keep)
-        )
-        # Access grants must not outlive the deleted accounts
-        await execute_query("DELETE FROM user_permissions WHERE user_id NOT IN (SELECT id FROM users)")
-        await execute_query("DELETE FROM approval_limits WHERE user_id NOT IN (SELECT id FROM users)")
-        await execute_query("DELETE FROM user_email_mutes WHERE user_id NOT IN (SELECT id FROM users)")
-        await execute_query("DELETE FROM vault_shares WHERE user_id NOT IN (SELECT id FROM users)")
-        await execute_query("DELETE FROM reminder_log WHERE user_id NOT IN (SELECT id FROM users)")
-        await execute_query("UPDATE tasks SET assignee_id = NULL WHERE assignee_id IS NOT NULL AND assignee_id NOT IN (SELECT id FROM users)")
-    except Exception as e:
-        logging.warning(f"Reset: could not clear users: {e}")
-
-    logging.info(f"Portal reset by superadmin id={admin_id}")
-    return {"message": "Portal reset complete. All employee data cleared. Worker Tree and your account are preserved."}
