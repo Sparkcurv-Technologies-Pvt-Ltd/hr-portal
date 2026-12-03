@@ -30,6 +30,7 @@ def _client_ip(request: Request) -> str:
 
 
 @iclock_router.get("/cdata")
+@iclock_router.get("/cdata.aspx")   # newer eSSL firmware (push 2.4.x) adds .aspx
 async def device_handshake(request: Request, SN: str = ""):
     if not SN:
         return _text("OK")
@@ -40,6 +41,7 @@ async def device_handshake(request: Request, SN: str = ""):
 
 
 @iclock_router.post("/cdata")
+@iclock_router.post("/cdata.aspx")   # newer eSSL firmware (push 2.4.x) adds .aspx
 async def device_upload(request: Request, SN: str = "", table: str = ""):
     if not SN:
         return _text("OK")
@@ -53,6 +55,7 @@ async def device_upload(request: Request, SN: str = "", table: str = ""):
 
 
 @iclock_router.get("/getrequest")
+@iclock_router.get("/getrequest.aspx")   # newer eSSL firmware (push 2.4.x) adds .aspx
 async def device_poll(request: Request, SN: str = ""):
     if SN:
         await biometric.touch_device(SN[:64], _client_ip(request))
@@ -60,6 +63,7 @@ async def device_poll(request: Request, SN: str = ""):
 
 
 @iclock_router.post("/devicecmd")
+@iclock_router.post("/devicecmd.aspx")   # newer eSSL firmware (push 2.4.x) adds .aspx
 async def device_command_result():
     return _text("OK")
 
