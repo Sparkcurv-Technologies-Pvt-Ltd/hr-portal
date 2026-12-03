@@ -1,3 +1,4 @@
+import { EmployeeProfile } from "@/components/common/EmployeeProfile";
 import { BiometricPanel } from "@/components/common/BiometricPanel";
 import { useState, useCallback } from "react";
 import { format } from "date-fns";
@@ -109,6 +110,8 @@ export default function EmployeeDashboard() {
             onApplyWfh={() => setActiveTab("wfh")}
           />
         )}
+
+        {activeTab === "profile" && <EmployeeProfile api={api} employeeId="me" />}
 
         {/* Work Summary Tab */}
         {activeTab === "summary" && workingSummary && (

@@ -22,7 +22,7 @@ import { usePermissions } from "@/hooks/usePermissions";
 
 export function EmployeesTab({
   api, employees, setEmployees, managers, loading, setLoading, fetchData, openLeaveBalanceModal,
-  onOpenAccess
+  onOpenAccess, onOpenProfile
 }) {
   const { user } = useAuth();
   const { can } = usePermissions();
@@ -549,7 +549,9 @@ export function EmployeesTab({
                       )}
                     </div>
                     <div>
-                      <p className="font-semibold text-slate-900 text-sm">{emp.name}</p>
+                      {onOpenProfile ? (
+                        <button type="button" onClick={() => onOpenProfile(emp.id)} className="font-semibold text-slate-900 text-sm text-left hover:underline" data-testid={`view-profile-${emp.id}`} title="View full profile">{emp.name}</button>
+                      ) : <p className="font-semibold text-slate-900 text-sm">{emp.name}</p>}
                       <p className="text-xs text-slate-400">{emp.email}</p>
                     </div>
                   </div>

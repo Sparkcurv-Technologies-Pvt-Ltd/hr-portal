@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { canDo, managementModules } from "@/lib/permissions";
 import {
   SignOut, Clock, House, CalendarCheck, ChartBar, Receipt, CalendarStar, Scroll, Laptop, CurrencyDollar,
-  GitPullRequest, TreeStructure, UsersThree, Hourglass, LockKey, Kanban, Handshake, Users, Wallet, X as XIcon
+  GitPullRequest, TreeStructure, UserCircle, UsersThree, Hourglass, LockKey, Kanban, Handshake, Users, Wallet, X as XIcon
 } from "@phosphor-icons/react";
 import { Avatar } from "@/components/common/Avatar";
 import { MobileTopBar } from "@/components/common/MobileTopBar";
@@ -24,6 +24,7 @@ export const EMPLOYEE_NAV_SECTIONS = [
       { id: "dashboard", label: "Dashboard", icon: House },
       { id: "projects", label: "Projects & Tasks", icon: Kanban, module: "projects", testId: "projects-tab" },
       { id: "client-mgmt", label: "Client Management", icon: Handshake, access: u => !!u?.client_mgmt?.access, testId: "client-mgmt-tab-nav" },
+      { id: "profile", label: "My Profile", icon: UserCircle, testId: "profile-tab" },
       { id: "summary", label: "Work Summary", icon: ChartBar },
       { id: "vault", label: "Vault", icon: LockKey, userFlag: "vault_access", testId: "vault-tab" },
     ],

@@ -116,3 +116,16 @@ async def day_summary(date: str, users: list) -> dict:
         rows[uid] = {"pin": plist[0]["pin"], "first": plist[0]["punch_time"][11:16], "last": plist[-1]["punch_time"][11:16] if len(plist) > 1 else None,
                      "count": len(plist), "verify": VERIFY_NAMES.get(plist[0]["verify"] or "", None)}
     return {"by_user": rows, "unmatched": sorted(unmatched)}
+
+
+async def user_days(user: dict, month: str) -> list:
+    """One employee's punches per day for a month ``YYYY-MM``: ``[{date, first, last, count, verify}]``, newest day first."""
+    punches = await execute_query(
+        "SELECT pin, punch_time, verify FROM biometric_punches WHERE punch_date LIKE %s ORDER BY punch_time", (month + "%",), fetch_all=True
+    ) or []
+    days = {}
+    for p in punches:
+        if match_user(p["pin"], [user]):
+            days.setdefault(p["punch_time"][:10], []).append(p)
+    return [{"date": d, "first": pl[0]["punch_time"][11:16], "last": pl[-1]["punch_time"][11:16] if len(pl) > 1 else None, "count": len(pl),
+             "verify": VERIFY_NAMES.get(pl[0]["verify"] or "")} for d, pl in sorted(days.items(), reverse=True)]

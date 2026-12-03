@@ -798,6 +798,20 @@ async def startup():
         except Exception as e:
             logger.warning(f"Employee code backfill skipped: {e}")
 
+        # Migration: personal contact, emergency contact, bank and ID details on the employee profile
+        for col_def in ["phone VARCHAR(30)", "personal_email VARCHAR(255)", "address TEXT", "permanent_address TEXT",
+                        "emergency_name VARCHAR(255)", "emergency_relation VARCHAR(64)", "emergency_phone VARCHAR(30)",
+                        "bank_name VARCHAR(255)", "ifsc VARCHAR(20)", "bank_account TEXT", "pan TEXT", "aadhaar TEXT"]:
+            col_name = col_def.split()[0]
+            try:
+                await execute_query(f"SELECT {col_name} FROM users LIMIT 1", fetch_one=True)
+            except Exception:
+                try:
+                    await execute_query(f"ALTER TABLE users ADD COLUMN {col_def} DEFAULT NULL")
+                    logger.info(f"Added {col_name} to users")
+                except Exception as e:
+                    logger.warning(f"Could not add {col_name} to users: {e}")
+
         # Biometric device tables
         try:
             from app.services import biometric

@@ -14,6 +14,7 @@ import { MyAttendanceTab } from "@/components/admin/MyAttendanceTab";
 import { IncomeExpenseTab } from "@/components/admin/IncomeExpenseTab";
 import { OverviewTab } from "@/components/admin/OverviewTab";
 import { EmployeesTab } from "@/components/admin/EmployeesTab";
+import { EmployeeProfile } from "@/components/common/EmployeeProfile";
 import { PayrollTab } from "@/components/admin/PayrollTab";
 import { ChangeRequestsTab } from "@/components/admin/ChangeRequestsTab";
 import { LeaveRequestsTab } from "@/components/admin/LeaveRequestsTab";
@@ -34,6 +35,7 @@ import { usePermissions } from "@/hooks/usePermissions";
 
 export default function AdminDashboard() {
   const { user, logout, api } = useAuth();
+  const [profileId, setProfileId] = useState(null);
   // The employee menu opens a ticked module directly
   const { state: navState } = useLocation();
   const [activeTab, setActiveTab] = useState(navState?.tab || "overview");
@@ -104,7 +106,7 @@ export default function AdminDashboard() {
         notifications={notifications}
         fetchData={fetchData}
         activeTab={activeTab}
-        setActiveTab={setActiveTab}
+        setActiveTab={(tab) => { setProfileId(null); setActiveTab(tab); }}
         sidebarCollapsed={sidebarCollapsed}
         toggleSidebarCollapsed={toggleSidebarCollapsed}
         mobileSidebarOpen={mobileSidebarOpen}
@@ -131,9 +133,13 @@ export default function AdminDashboard() {
         )}
 
         {/* Employees Tab */}
-        {activeTab === "employees" && can("employees") && (
+        {activeTab === "employees" && can("employees") && profileId && (
+          <EmployeeProfile api={api} employeeId={profileId} onBack={() => setProfileId(null)} />
+        )}
+        {activeTab === "employees" && can("employees") && !profileId && (
           <EmployeesTab
             api={api}
+            onOpenProfile={setProfileId}
             onOpenAccess={setAccessEmp}
             employees={employees}
             setEmployees={setEmployees}
