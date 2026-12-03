@@ -798,6 +798,13 @@ async def startup():
         except Exception as e:
             logger.warning(f"Employee code backfill skipped: {e}")
 
+        # Biometric device tables
+        try:
+            from app.services import biometric
+            await biometric.ensure_tables()
+        except Exception as e:
+            logger.warning(f"Could not create biometric tables: {e}")
+
         # Seed admin
         admin_email = os.environ.get("ADMIN_EMAIL", "admin@hrportal.com")
         admin_password = os.environ.get("ADMIN_PASSWORD", "Admin@123")

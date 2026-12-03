@@ -12,6 +12,7 @@ from starlette.middleware.cors import CORSMiddleware
 from app import db
 from app.core.config import allowed_origins
 from app.routers.api import api_router
+from app.routers.biometric import iclock_router
 from app.routers.top_level import app_router
 from app.services.bootstrap import startup
 
@@ -23,6 +24,7 @@ app = FastAPI()
 # was included, so include them first to keep the exact route matching order.
 app.include_router(app_router)
 app.include_router(api_router)
+app.include_router(iclock_router)   # the biometric device calls /iclock/... on the domain itself, not under /api
 
 app.add_middleware(
     CORSMiddleware,

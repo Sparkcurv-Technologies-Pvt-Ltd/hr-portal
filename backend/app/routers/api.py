@@ -6,6 +6,7 @@ from app.db import execute_query
 from app.routers.admin import admin_router
 from app.routers.attendance import attendance_router
 from app.routers.auth import auth_router
+from app.routers.biometric import biometric_router
 from app.routers.client_mgmt import client_mgmt_router
 from app.routers.cr import cr_router
 from app.routers.employees import employees_router
@@ -27,6 +28,7 @@ from app.routers.wfh import wfh_router
 api_router = APIRouter(prefix="/api")
 
 api_router.include_router(auth_router)
+api_router.include_router(biometric_router)
 api_router.include_router(attendance_router)
 api_router.include_router(leave_router)
 api_router.include_router(admin_router)

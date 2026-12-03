@@ -1,4 +1,4 @@
-import { BiometricPreview } from "@/components/common/BiometricPreview";
+import { BiometricPanel } from "@/components/common/BiometricPanel";
 import { useState } from "react";
 import { useLocation } from "react-router-dom";
 import { format } from "date-fns";
@@ -229,7 +229,7 @@ export default function AdminDashboard() {
           />
         )}
 
-        {activeTab === "attendance" && can("attendance") && <BiometricPreview />}
+        {activeTab === "attendance" && can("attendance") && <BiometricPanel api={api} />}
 
         {/* Permissions Tab */}
         {activeTab === "permissions" && (isAdmin || isManager) && (

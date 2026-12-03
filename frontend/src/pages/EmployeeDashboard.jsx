@@ -1,4 +1,4 @@
-import { BiometricPreview } from "@/components/common/BiometricPreview";
+import { BiometricPanel } from "@/components/common/BiometricPanel";
 import { useState, useCallback } from "react";
 import { format } from "date-fns";
 import { useAuth } from "@/contexts/AuthContext";
@@ -190,7 +190,7 @@ export default function EmployeeDashboard() {
           <ManagerLeaveWfhTab api={api} />
         )}
         {/* Managers see it under Team Attendance; other Reporting Managers under Team Approvals */}
-        {((activeTab === "team-attendance" && isManagerRole) || (activeTab === "team-leave-wfh" && approves && !isManagerRole)) && <BiometricPreview />}
+        {((activeTab === "team-attendance" && isManagerRole) || (activeTab === "team-leave-wfh" && approves && !isManagerRole)) && <BiometricPanel api={api} />}
         </div>
       </main>
     </div>
