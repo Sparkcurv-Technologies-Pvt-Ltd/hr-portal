@@ -17,7 +17,7 @@ from app.core.config import SUPERADMIN_EMAILS, APP_TIMEZONE, DEFAULT_SHIFT_END, 
 from app.core import email_settings
 from app.core.email import _cr_email_html, _request_email_html, _send_email
 from app.core.log import logger
-from app.core.permissions import GRANTABLE_ROLES, MODULES, can_grant, admin_ids, effective_module_permissions, forbid_granted_on_admin, has_permission, require_any_view, require_permission
+from app.core.permissions import GRANTABLE_ROLES, MODULES, can_grant, is_super_email, superadmin_ids, effective_module_permissions, forbid_granted_on_admin, has_permission, require_any_view, require_permission
 from app.core.security import get_current_user, hash_password, is_superadmin, require_admin, require_superadmin_for_admin_role, verify_password
 from app.db import execute_query
 from app.schemas.admin import OfficeSettingsUpdate, OrgNodeCreate, OrgNodeUpdate
@@ -494,7 +494,7 @@ async def upload_org_node_image(node_id: int, file: UploadFile = File(...), requ
 @admin_router.get("/employees/{employee_id}/permissions")
 async def get_employee_permissions(employee_id: str, request: Request):
     await require_admin(request)
-    target = await execute_query("SELECT id, role FROM users WHERE id = %s", (int(employee_id),), fetch_one=True)
+    target = await execute_query("SELECT id, role, email FROM users WHERE id = %s", (int(employee_id),), fetch_one=True)
     perms = await effective_module_permissions(target) if target else {}
     return {"modules": MODULES, "permissions": perms}
 
@@ -516,13 +516,13 @@ async def _replace_employee_permissions(employee_id: int, grants: dict, now: str
 async def set_employee_permissions(employee_id: str, request: Request):
     """Replace one employee's grants. Body: {module: {view, edit, delete}}."""
     admin = await require_admin(request)
-    target = await execute_query("SELECT id, role FROM users WHERE id = %s", (int(employee_id),), fetch_one=True)
+    target = await execute_query("SELECT id, role, email FROM users WHERE id = %s", (int(employee_id),), fetch_one=True)
     if not target:
         raise HTTPException(status_code=404, detail="Employee not found")
-    if target["role"] not in GRANTABLE_ROLES:
-        raise HTTPException(status_code=400, detail="Admins already have full access")
+    if target["role"] not in GRANTABLE_ROLES or is_super_email(target["email"]):
+        raise HTTPException(status_code=400, detail="Superadmins already have full access")
     if not can_grant(admin, target["role"]):
-        raise HTTPException(status_code=403, detail="Only admins can give employees management access")
+        raise HTTPException(status_code=403, detail="Only a superadmin can give access")
     await _replace_employee_permissions(int(employee_id), await request.json(), datetime.now(timezone.utc).isoformat(), admin["id"])
     return {"message": "Permissions updated", "permissions": await effective_module_permissions(target)}
 
@@ -530,28 +530,29 @@ async def set_employee_permissions(employee_id: str, request: Request):
 async def set_approval_limits(employee_id: str, data: ApprovalLimits, request: Request):
     """Replace one person's approval limits (null = no limit)."""
     admin = await require_admin(request)
-    target = await execute_query("SELECT role FROM users WHERE id = %s", (int(employee_id),), fetch_one=True)
+    target = await execute_query("SELECT role, email FROM users WHERE id = %s", (int(employee_id),), fetch_one=True)
     if not target:
         raise HTTPException(status_code=404, detail="Employee not found")
-    if not can_grant(admin, target["role"]):
-        raise HTTPException(status_code=400, detail="Admins have no approval limit")
+    if is_super_email(target["email"]) or not can_grant(admin, target["role"]):
+        raise HTTPException(status_code=400, detail="Superadmins have no approval limit")
     await approval_limits.set_limits(int(employee_id), data.model_dump(), admin["id"])
     return {"message": "Approval limits updated", "approval_limits": await approval_limits.get_limits(int(employee_id))}
 
 @admin_router.get("/access-matrix")
 async def get_access_matrix(request: Request):
-    """Every non-admin employee with their module grants (admins always have full access)."""
+    """Every person except the superadmins with their module grants (superadmins always have full access)."""
     caller = await require_admin(request)
     users = await execute_query(
-        "SELECT id, name, email, role, department, employee_code, avatar_url FROM users WHERE role != 'admin' ORDER BY name",
+        "SELECT id, name, email, role, department, employee_code, avatar_url FROM users ORDER BY name",
         fetch_all=True
     )
-    granter_ids = set(await admin_ids())
+    users = [u for u in (users or []) if not is_super_email(u["email"])]       # superadmins already have full access
+    granter_ids = set(await superadmin_ids())
     rows = await execute_query("SELECT user_id, module, can_view, can_edit, can_delete, granted_by FROM user_permissions", fetch_all=True)
     roles = {u["id"]: u["role"] for u in (users or [])}
     grants = {}
     for r in (rows or []):
-        # grants only count when an admin made them (matches effective_module_permissions)
+        # grants only count when a superadmin made them (matches effective_module_permissions)
         if r["user_id"] in roles and r["granted_by"] not in granter_ids:
             continue
         grants.setdefault(r["user_id"], {})[r["module"]] = {"view": bool(r["can_view"]), "edit": bool(r["can_edit"]), "delete": bool(r["can_delete"])}
@@ -573,8 +574,8 @@ async def save_access_matrix(request: Request):
     now = datetime.now(timezone.utc).isoformat()
     updated = 0
     for employee_id, grants in (body or {}).items():
-        target = await execute_query("SELECT role FROM users WHERE id = %s", (int(employee_id),), fetch_one=True)
-        if not target or not can_grant(caller, target["role"]):
+        target = await execute_query("SELECT role, email FROM users WHERE id = %s", (int(employee_id),), fetch_one=True)
+        if not target or is_super_email(target["email"]) or not can_grant(caller, target["role"]):
             continue
         await _replace_employee_permissions(int(employee_id), grants, now, caller["id"])
         updated += 1

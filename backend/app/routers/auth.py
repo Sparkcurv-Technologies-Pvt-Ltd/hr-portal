@@ -4,7 +4,7 @@ from fastapi import APIRouter, HTTPException, Request, Response
 
 from app.core.config import COOKIE_SAMESITE, COOKIE_SECURE
 from app.core.permissions import effective_module_permissions, module_flags
-from app.core.security import create_access_token, create_refresh_token, get_current_user, is_superadmin, verify_password
+from app.core.security import apply_effective_role, create_access_token, create_refresh_token, get_current_user, is_superadmin, verify_password
 from app.db import execute_query
 from app.schemas.auth import UserLogin
 from app.services import approval_flow, cm_core
@@ -29,12 +29,13 @@ async def login(user_data: UserLogin, response: Response):
         raise HTTPException(status_code=401, detail="Invalid email or password")
 
     access_token = create_access_token(user["id"], email, user["role"])
+    user = apply_effective_role(user)
     refresh_token = create_refresh_token(user["id"])
     response.set_cookie(key="access_token", value=access_token, httponly=True, secure=COOKIE_SECURE, samesite=COOKIE_SAMESITE, max_age=3600, path="/")
     response.set_cookie(key="refresh_token", value=refresh_token, httponly=True, secure=COOKIE_SECURE, samesite=COOKIE_SAMESITE, max_age=604800, path="/")
 
     vault = await module_flags(user, "vault")
-    return {"id": str(user["id"]), "email": email, "name": user["name"], "role": user["role"], "department": user.get("department", "General"), "position": user.get("position", "Employee"), "avatar_url": user.get("avatar_url"), "employee_code": user.get("employee_code", ""), "gps_tracking_enabled": bool(int(user["gps_tracking_enabled"]) if user.get("gps_tracking_enabled") is not None else 1), "timer_access_enabled": bool(int(user["timer_access_enabled"]) if user.get("timer_access_enabled") is not None else 0), "module_permissions": await effective_module_permissions(user), "vault_access": vault["view"], "vault_editor": vault["edit"], "is_superadmin": is_superadmin(user), "client_mgmt": await _client_mgmt_flags(user), "has_reports": await approval_flow.has_reports(user["id"])}
+    return {"id": str(user["id"]), "email": email, "name": user["name"], "role": user["role"], "stored_role": user.get("stored_role"), "department": user.get("department", "General"), "position": user.get("position", "Employee"), "avatar_url": user.get("avatar_url"), "employee_code": user.get("employee_code", ""), "gps_tracking_enabled": bool(int(user["gps_tracking_enabled"]) if user.get("gps_tracking_enabled") is not None else 1), "timer_access_enabled": bool(int(user["timer_access_enabled"]) if user.get("timer_access_enabled") is not None else 0), "module_permissions": await effective_module_permissions(user), "vault_access": vault["view"], "vault_editor": vault["edit"], "is_superadmin": is_superadmin(user), "client_mgmt": await _client_mgmt_flags(user), "has_reports": await approval_flow.has_reports(user["id"])}
 
 @auth_router.post("/logout")
 async def logout(response: Response):

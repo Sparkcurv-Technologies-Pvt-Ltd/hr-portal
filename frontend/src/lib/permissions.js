@@ -1,4 +1,4 @@
-// Per-employee module access (View / Edit / Delete), granted by admins in Employees → Access.
+// Per-person module access (View / Edit / Delete), granted by superadmins in Role Access. For "approvals": View = see everyone's leave, WFH and permission requests, Create / Edit = give the final approval.
 // Keys match the admin sidebar tab ids and the backend's MODULES in app/core/permissions.py.
 export const PERMISSION_MODULES = [
   { key: "employees", label: "Employees" },
@@ -13,9 +13,10 @@ export const PERMISSION_MODULES = [
   { key: "sales", label: "Sales & Clients" },
   { key: "accounts", label: "Client Accounts" },
   { key: "vault", label: "Vault" },
+  { key: "approvals", label: "Leave, WFH & Permission approvals" },
 ];
 // Modules with their own page outside the Management panel (a grant on them doesn't open the panel)
-const OWN_PAGE_MODULES = ["projects", "sales", "accounts", "vault"];
+const OWN_PAGE_MODULES = ["projects", "sales", "accounts", "vault", "approvals"];
 
 export const PERMISSION_ACTIONS = ["view", "edit", "delete"];
 
@@ -31,10 +32,10 @@ export function toggleAction(perm, action) {
 }
 
 // Roles that can hold management modules (nothing by default). The backend only reports grants
-// that count: only those an admin made.
+// that count: only those a superadmin made. (An admin who is not a superadmin arrives as role "manager".)
 export const GRANTABLE_ROLES = ["manager", "employee"];
 
-// Admins can do everything; others need the flag an admin saved in user.module_permissions.
+// Superadmins (role "admin") can do everything; others need the flag a superadmin saved in user.module_permissions.
 // Edit or delete implies view.
 export function canDo(user, module, action = "view") {
   if (!user) return false;

@@ -11,7 +11,7 @@ from pydantic import BaseModel
 from app.core.config import APP_TIMEZONE
 from app.core.permissions import effective_module_permissions, has_permission
 from app.core import vault_crypto
-from app.core.security import get_current_user
+from app.core.security import get_current_user, is_superadmin
 from app.db import execute_query
 from app.services import biometric
 
@@ -29,11 +29,16 @@ PRIVATE_SECRET = ("bank_account", "pan", "aadhaar")      # stored encrypted with
 
 async def _sections_for(viewer: dict, target_id: int) -> dict:
     """Which sections of ``target_id``'s profile this viewer may see: themselves and admins everything, others by Role Access ticks."""
-    if viewer["id"] == target_id or viewer["role"] == "admin":
+    if viewer["id"] == target_id or is_superadmin(viewer):
         return {"details": True, "requests": True, "attendance": True, "salary": True, "private": True}
     perms = await effective_module_permissions(viewer)
     return {"details": has_permission(perms, "employees", "view"), "requests": False, "private": False,
             "attendance": has_permission(perms, "attendance", "view"), "salary": has_permission(perms, "payroll", "view")}
+
+
+async def _may_edit_others(viewer: dict) -> bool:
+    """Superadmins, and people given Create/Edit on Employees in Role Access."""
+    return is_superadmin(viewer) or has_permission(await effective_module_permissions(viewer), "employees", "edit")
 
 
 def _reveal(token):
@@ -73,8 +78,8 @@ async def employee_profile(employee_id: str, request: Request):
         result["contact"] = {k: u[k] for k in CONTACT_FIELDS}
     if sections["private"]:
         result["private"] = {**{k: u[k] for k in PRIVATE_PLAIN}, **{k: _reveal(u[k]) for k in PRIVATE_SECRET}}
-    result["can_edit_contact"] = viewer["id"] == target_id or viewer["role"] == "admin"
-    result["can_edit_job"] = viewer["role"] == "admin" and not viewer.get("_granted")
+    result["can_edit_contact"] = viewer["id"] == target_id or await _may_edit_others(viewer)
+    result["can_edit_job"] = await _may_edit_others(viewer)
 
     if sections["requests"]:
         cols = "id, status, reason, created_at, manager_approved_by"
@@ -151,7 +156,7 @@ async def update_profile(employee_id: str, body: ProfileUpdate, request: Request
     """Contact, emergency, bank and ID details: the employee themselves or an admin. Job details stay with admins (Employees page)."""
     viewer = await get_current_user(request)
     target_id = viewer["id"] if employee_id == "me" else int(employee_id) if employee_id.isdigit() else 0
-    if viewer["id"] != target_id and viewer["role"] != "admin":
+    if viewer["id"] != target_id and not await _may_edit_others(viewer):
         raise HTTPException(status_code=403, detail="You can only edit your own profile")
     if not await execute_query("SELECT id FROM users WHERE id = %s", (target_id,), fetch_one=True):
         raise HTTPException(status_code=404, detail="Employee not found")

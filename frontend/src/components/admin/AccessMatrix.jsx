@@ -21,9 +21,10 @@ const DESCRIPTIONS = {
   sales: "Leads, tenders, proposals, contracts and engagements",
   accounts: "Invoices, payments, advances and client ledger",
   vault: "Shared passwords — View opens the Vault, Create / Edit adds passwords, Delete removes their own",
+  approvals: "Leave, WFH and permission requests — View sees everyone's requests, Create / Edit gives the final approval or rejects",
 };
 
-// Approval limits an admin can set per person (empty = no limit)
+// Approval limits a superadmin can set per person (empty = no limit)
 const LIMITS = [
   ["leave_days", "Leave", "days in one request"],
   ["wfh_days", "WFH", "days per person each month"],
@@ -124,13 +125,13 @@ export function AccessMatrix({ api }) {
           <label className="text-xs font-semibold block mb-1" style={{ color: 'var(--text-muted)' }} htmlFor="am-person">Person</label>
           <select id="am-person" data-testid="access-matrix-person" value={selected} onChange={e => setSelected(e.target.value)} className="w-full h-10 rounded-lg border px-3 text-sm" style={{ borderColor: 'var(--border-color)', background: 'var(--surface)', color: 'var(--text-primary)' }}>
             {people.length === 0 && <option value="">No one</option>}
-            {people.map(e => <option key={e.id} value={e.id}>{e.name} — {e.role === "manager" ? "Manager" : "Employee"}{e.department ? ` · ${e.department}` : ""}{changedIds.includes(e.id) ? " •" : ""}</option>)}
+            {people.map(e => <option key={e.id} value={e.id}>{e.name} — {e.role === "admin" ? "Admin" : e.role === "manager" ? "Manager" : "Employee"}{e.department ? ` · ${e.department}` : ""}{changedIds.includes(e.id) ? " •" : ""}</option>)}
           </select>
         </div>
         <div>
           <label className="text-xs font-semibold block mb-1" style={{ color: 'var(--text-muted)' }} htmlFor="am-role">Show</label>
           <select id="am-role" data-testid="access-matrix-role" value={roleFilter} onChange={e => setRoleFilter(e.target.value)} className="h-10 rounded-lg border px-3 text-sm" style={{ borderColor: 'var(--border-color)', background: 'var(--surface)', color: 'var(--text-secondary)' }}>
-            <option value="all">Everyone</option><option value="employee">Employees</option><option value="manager">Managers</option>
+            <option value="all">Everyone</option><option value="admin">Admins</option><option value="employee">Employees</option><option value="manager">Managers</option>
           </select>
         </div>
         {emp && <div className="flex items-center gap-2.5 min-w-0 ml-auto"><Avatar url={emp.avatar_url} name={emp.name} size="h-9 w-9" textSize="text-xs" /><div className="min-w-0"><p className="text-sm font-semibold truncate">{emp.name}</p><p className="text-[11px] truncate" style={{ color: 'var(--text-subtle)' }}>{emp.email}</p></div></div>}

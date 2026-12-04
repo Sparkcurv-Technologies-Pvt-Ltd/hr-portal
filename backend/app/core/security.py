@@ -45,6 +45,15 @@ def create_refresh_token(user_id: int) -> str:
 # Auth dependency
 USER_COLUMNS = "id, email, name, role, department, position, avatar_url, casual_leave, sick_leave, marriage_leave, loss_of_pay, permission_hours, half_day_leave, shift, basic_salary, employee_code, gps_tracking_enabled, timer_access_enabled, full_day_required, vault_editor, reporting_manager_id"
 
+def apply_effective_role(user: dict) -> dict:
+    """An admin who is not a superadmin has no automatic access: for every check they count as a manager whose access is
+    only what a superadmin ticked for them in Role Access. ``stored_role`` keeps the real role for display."""
+    user["stored_role"] = user.get("role")
+    if user.get("role") == "admin" and (user.get("email") or "").lower() not in SUPERADMIN_EMAILS:
+        user["role"] = "manager"
+    return user
+
+
 async def user_from_access_token(token: str) -> dict:
     """Resolve a staff access token (cookie or bearer) to the user row; raises 401 for anything invalid."""
     if not token:
@@ -57,7 +66,7 @@ async def user_from_access_token(token: str) -> dict:
         if not user:
             raise HTTPException(status_code=401, detail="User not found")
         user["_id"] = str(user["id"])
-        return user
+        return apply_effective_role(user)
     except jwt.ExpiredSignatureError:
         raise HTTPException(status_code=401, detail="Token expired")
     except jwt.InvalidTokenError:

@@ -10,12 +10,24 @@ from datetime import datetime, timezone
 
 from fastapi import HTTPException
 
+from app.core.permissions import effective_module_permissions, has_permission
+from app.core.security import is_superadmin
 from app.db import execute_query
 from app.services import approval_limits
 
 
 # kind: (table, label used in messages)
 KINDS = {"leave": ("leave_requests", "Leave request"), "wfh": ("wfh_requests", "WFH request"), "permission": ("permissions", "Permission request")}
+
+
+async def scope(viewer: dict) -> tuple:
+    """``(sees_all, gives_final)``: superadmins both; others only what a superadmin ticked for "approvals" in Role Access
+    (View = see everyone's requests, Create/Edit = give the final approval or reject)."""
+    if is_superadmin(viewer):
+        return True, True
+    perms = await effective_module_permissions(viewer)
+    final = has_permission(perms, "approvals", "edit")
+    return final or has_permission(perms, "approvals", "view"), final
 
 
 async def has_reports(user_id: int) -> bool:
@@ -56,11 +68,11 @@ async def with_stages(kind: str, rows: list) -> list:
 
 
 async def list_requests(kind: str, viewer: dict, status: str = None) -> list:
-    """Admins see everyone's requests; a reporting manager sees those of the people reporting to them."""
+    """Superadmins and people ticked for approvals see everyone's requests; a reporting manager sees those of the people reporting to them."""
     table = KINDS[kind][0]
-    is_admin = viewer.get("role") == "admin"
+    is_admin, final = await scope(viewer)
     if not is_admin and viewer.get("role") != "manager" and not await has_reports(viewer["id"]):
-        raise HTTPException(status_code=403, detail="Only admins can see all requests")
+        raise HTTPException(status_code=403, detail="You don't have access to approvals")
     conditions, args = [], []
     if status:
         conditions.append("status = %s")
@@ -71,9 +83,11 @@ async def list_requests(kind: str, viewer: dict, status: str = None) -> list:
     where = " WHERE " + " AND ".join(conditions) if conditions else ""
     rows = await execute_query(f"SELECT * FROM {table}{where} ORDER BY created_at DESC", tuple(args) if args else None, fetch_all=True)
     result = await with_stages(kind, rows)
+    mine = {r["id"] for r in (await execute_query("SELECT id FROM users WHERE reporting_manager_id = %s", (viewer["id"],), fetch_all=True) or [])}
     for d in result:
-        d["can_approve"] = d["awaiting"] == ("admin" if is_admin else "manager")
-        d["can_reject"] = d["status"] == "pending" and (is_admin or not d.get("manager_approved_at"))
+        as_manager = d["awaiting"] == "manager" and int(d["user_id"]) in mine
+        d["can_approve"] = (final and d["awaiting"] == "admin") or as_manager
+        d["can_reject"] = d["status"] == "pending" and (final or (int(d["user_id"]) in mine and not d.get("manager_approved_at")))
         d["id"] = str(d["id"])
         d["user_id"] = str(d["user_id"])
     return result
@@ -86,11 +100,11 @@ async def review(kind: str, reviewer: dict, request_id: int, action: str) -> tup
     if action not in ("approve", "reject"):
         raise HTTPException(status_code=400, detail="Invalid action")
     req = await execute_query(f"SELECT * FROM {table} WHERE id = %s", (request_id,), fetch_one=True)
-    is_admin = reviewer.get("role") == "admin"
+    _, is_admin = await scope(reviewer)
     if not is_admin:
         member = req and await execute_query("SELECT reporting_manager_id FROM users WHERE id = %s", (req["user_id"],), fetch_one=True)
         if not member or member["reporting_manager_id"] != reviewer["id"] or req["user_id"] == reviewer["id"]:
-            raise HTTPException(status_code=403, detail="Only the reporting manager or an admin can review this")
+            raise HTTPException(status_code=403, detail="Only the reporting manager or someone given final approval can review this")
     if not req:
         raise HTTPException(status_code=404, detail=f"{label} not found")
     if req["status"] != "pending":
@@ -117,7 +131,7 @@ async def review(kind: str, reviewer: dict, request_id: int, action: str) -> tup
 async def pending_count(kind: str, viewer: dict) -> int:
     """Requests waiting for this person: an admin's final step, or a reporting manager's first step."""
     table = KINDS[kind][0]
-    if viewer.get("role") == "admin":
+    if (await scope(viewer))[1]:
         rows = await execute_query(f"SELECT * FROM {table} WHERE status = 'pending'", fetch_all=True)
         return sum(r["awaiting"] == "admin" for r in await with_stages(kind, rows))
     row = await execute_query(
