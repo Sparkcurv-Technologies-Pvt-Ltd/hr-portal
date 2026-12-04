@@ -18,7 +18,7 @@ from app.core import email_settings
 from app.core.email import _cr_email_html, _request_email_html, _send_email
 from app.core.log import logger
 from app.core.permissions import GRANTABLE_ROLES, MODULES, can_grant, admin_ids, effective_module_permissions, forbid_granted_on_admin, has_permission, require_any_view, require_permission
-from app.core.security import get_current_user, hash_password, is_superadmin, require_admin, verify_password
+from app.core.security import get_current_user, hash_password, is_superadmin, require_admin, require_superadmin_for_admin_role, verify_password
 from app.db import execute_query
 from app.schemas.admin import OfficeSettingsUpdate, OrgNodeCreate, OrgNodeUpdate
 from app.schemas.auth import UserRegister
@@ -171,6 +171,7 @@ async def update_employee(employee_id: str, update_data: EmployeeUpdate, request
         raise HTTPException(status_code=400, detail="No update data provided")
     target = await execute_query("SELECT role FROM users WHERE id = %s", (int(employee_id),), fetch_one=True)
     forbid_granted_on_admin(editor, target, update_dict.get("role"))
+    require_superadmin_for_admin_role(editor, (target or {}).get("role"), update_dict.get("role"))
 
     # Validate role if being changed
     if "role" in update_dict and update_dict["role"] not in ("employee", "manager", "admin"):

@@ -80,6 +80,12 @@ async def require_admin(request: Request) -> dict:
 def is_superadmin(user: dict) -> bool:
     return user.get("role") == "admin" and (user.get("email") or "").lower() in SUPERADMIN_EMAILS
 
+def require_superadmin_for_admin_role(editor: dict, current_role, new_role) -> None:
+    """Giving someone the Admin role, or taking it away, is for superadmins only."""
+    if new_role is not None and new_role != current_role and "admin" in (new_role, current_role) and not is_superadmin(editor):
+        raise HTTPException(status_code=403, detail="Only a superadmin can give or remove the Admin role")
+
+
 async def require_superadmin(request: Request) -> dict:
     user = await get_current_user(request)
     if not is_superadmin(user):
