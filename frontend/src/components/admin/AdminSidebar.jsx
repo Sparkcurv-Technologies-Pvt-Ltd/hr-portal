@@ -48,7 +48,7 @@ export function AdminSidebar({
   const navItems = allNavItems.filter(item => {
     if (item.adminRole) return isAdmin || user?.stored_role === "admin" || !!user?.is_superadmin; // letters: anyone with the Admin role
     if (item.clientMgmt) return isAdmin || !!user?.client_mgmt?.access;
-    if (item.managerOnly) return isManager;
+    if (item.managerOnly) return isManager && user?.stored_role !== "admin";
     if (isAdmin) return true;
     if (item.adminOrManager) return isManager;
     if (item.id === "holidays") return true; // viewing holidays is open to everyone

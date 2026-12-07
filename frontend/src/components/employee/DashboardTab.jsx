@@ -156,10 +156,12 @@ export function DashboardTab({
         </div>
       </div>
 
-      {/* Time tracker comes first */}
-      <div className="mb-6">
-        <TimeTrackerCard user={user} api={api} />
-      </div>
+      {/* Time tracker comes first; the Admin role has no Login and Logout */}
+      {user?.stored_role !== "admin" && (
+        <div className="mb-6">
+          <TimeTrackerCard user={user} api={api} />
+        </div>
+      )}
 
           {/* Apply: kept at the top so it is visible without scrolling */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-6" data-testid="apply-bar">

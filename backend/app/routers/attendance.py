@@ -23,6 +23,8 @@ attendance_router = APIRouter(prefix="/attendance")
 @attendance_router.post("/clock-in")
 async def clock_in(request: Request):
     user = await get_current_user(request)
+    if user.get("stored_role") == "admin":
+        raise HTTPException(status_code=403, detail="The Admin role does not use Login and Logout")
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
     if is_weekend(today):

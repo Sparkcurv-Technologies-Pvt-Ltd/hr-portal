@@ -2,7 +2,7 @@ import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { canDo, managementModules } from "@/lib/permissions";
 import {
-  SignOut, Clock, House, CalendarCheck, ChartBar, Receipt, CalendarStar, Scroll, Laptop, CurrencyDollar,
+  SignOut, Clock, House, CalendarCheck, ChartBar, Receipt, CalendarStar, Scroll, FileText, Laptop, CurrencyDollar,
   GitPullRequest, TreeStructure, UserCircle, UsersThree, Hourglass, LockKey, Kanban, Handshake, Users, Wallet, X as XIcon
 } from "@phosphor-icons/react";
 import { Avatar } from "@/components/common/Avatar";
@@ -23,6 +23,7 @@ export const EMPLOYEE_NAV_SECTIONS = [
     items: [
       { id: "dashboard", label: "Dashboard", icon: House },
       { id: "projects", label: "Projects & Tasks", icon: Kanban, module: "projects", testId: "projects-tab" },
+      { id: "letters", label: "Letters", icon: FileText, access: u => u?.stored_role === "admin" || !!u?.is_superadmin, testId: "letters-tab-nav" },
       { id: "client-mgmt", label: "Client Management", icon: Handshake, access: u => !!u?.client_mgmt?.access, testId: "client-mgmt-tab-nav" },
       { id: "profile", label: "My Profile", icon: UserCircle, testId: "profile-tab" },
       { id: "summary", label: "Work Summary", icon: ChartBar },

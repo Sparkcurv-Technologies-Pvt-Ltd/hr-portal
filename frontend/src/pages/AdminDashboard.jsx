@@ -120,7 +120,7 @@ export default function AdminDashboard() {
         <PageHeader area={isAdmin ? "Admin Panel" : "Management"} page={ADMIN_NAV_LABELS[activeTab] || "Overview"} user={user} />
         <div className="app-content">
         {/* My Attendance Tab (Manager clock in/out) */}
-        {activeTab === "my-attendance" && isManager && (
+        {activeTab === "my-attendance" && isManager && user?.stored_role !== "admin" && (
           <MyAttendanceTab api={api} user={user} />
         )}
 

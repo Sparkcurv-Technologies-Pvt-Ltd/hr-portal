@@ -1,5 +1,6 @@
 import { EmployeeProfile } from "@/components/common/EmployeeProfile";
 import { LatePanel } from "@/components/common/LatePanel";
+import { LettersTab } from "@/components/admin/LettersTab";
 import { BiometricPanel } from "@/components/common/BiometricPanel";
 import { useState, useCallback } from "react";
 import { format } from "date-fns";
@@ -121,6 +122,7 @@ export default function EmployeeDashboard() {
 
         {/* Payslips Tab */}
         {activeTab === "summary" && <LatePanel api={api} />}
+        {activeTab === "letters" && (user?.stored_role === "admin" || user?.is_superadmin) && <LettersTab api={api} />}
         {activeTab === "payslips" && (
           <PayslipsTab api={api} payslips={payslips} />
         )}
