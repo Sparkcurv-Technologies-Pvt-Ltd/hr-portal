@@ -21,3 +21,10 @@ def test_match_by_code_or_digits():
     assert biometric.match_user("024017", USERS)["id"] == 2
     assert biometric.match_user("999", USERS) is None
     assert biometric.match_user("0", USERS) is None
+
+
+def test_first_punch_is_login_and_last_is_logout():
+    day = "2026-12-07 "
+    assert biometric.login_logout([day + t for t in ("09:30:00", "13:00:00", "13:30:00", "17:30:10")]) == ("09:30", "17:30")
+    assert biometric.login_logout([day + "09:30:00", day + "09:31:20"]) == ("09:30", None)
+    assert biometric.login_logout([day + "09:30:00"]) == ("09:30", None)

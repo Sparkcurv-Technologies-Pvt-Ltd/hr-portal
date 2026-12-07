@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Fingerprint } from "@phosphor-icons/react";
 import { toast } from "sonner";
+import { PunchHistoryDialog } from "@/components/common/PunchHistoryDialog";
 
 const minutes = t => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
 
@@ -17,6 +18,7 @@ export function BiometricPanel({ api }) {
   const [date, setDate] = useState(() => new Date().toLocaleDateString("en-CA"));
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
+  const [punchesFor, setPunchesFor] = useState(null);
 
   const load = useCallback(async () => {
     try {
@@ -82,7 +84,7 @@ export function BiometricPanel({ api }) {
               const result = check(row);
               return (
                 <tr key={row.employee_id} className="table-row">
-                  <td className="table-cell font-semibold">{row.name} <span className="text-xs font-normal" style={{ color: "var(--text-muted)" }}>{row.employee_code}</span></td>
+                  <td className="table-cell font-semibold"><button type="button" className="underline underline-offset-2" title="See all punches" onClick={() => setPunchesFor(row.employee_id)} data-testid={`punches-${row.employee_id}`}>{row.name}</button> <span className="text-xs font-normal" style={{ color: "var(--text-muted)" }}>{row.employee_code}</span></td>
                   <td className="table-cell tabular-nums">{row.device_in || "—"}</td>
                   <td className="table-cell tabular-nums">{row.device_out || "—"}</td>
                   <td className="table-cell tabular-nums">{row.punches}</td>
@@ -95,6 +97,7 @@ export function BiometricPanel({ api }) {
           </tbody>
         </table>
       </div>
+      <PunchHistoryDialog api={api} employeeId={punchesFor} date={date} onClose={() => setPunchesFor(null)} />
       {data?.unmatched_ids?.length > 0 && (
         <p className="px-4 py-3 text-xs" style={{ color: "var(--text-muted)" }} data-testid="biometric-unmatched">
           Device IDs with no matching Employee Code: {data.unmatched_ids.join(", ")}. Make the device User ID the same as the Employee Code (or its digits).

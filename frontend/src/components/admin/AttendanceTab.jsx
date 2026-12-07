@@ -12,6 +12,7 @@ import L from "leaflet";
 import { saveBlobAsFile } from "@/lib/api";
 import { formatHours } from "@/lib/format";
 import { usePermissions } from "@/hooks/usePermissions";
+import { PunchHistoryDialog } from "@/components/common/PunchHistoryDialog";
 import "leaflet/dist/leaflet.css";
 
 // Fix default Leaflet icon
@@ -118,8 +119,11 @@ export function AttendanceTab({
     }
   };
 
+  const [punches, setPunches] = useState(null);
+
   return (
     <>
+      <PunchHistoryDialog api={api} employeeId={punches?.id} date={punches?.date} onClose={() => setPunches(null)} />
       <div className="mb-6 flex items-end justify-between">
         <div>
           <h1 className="font-bold text-slate-900 font-['Outfit'] tracking-tight">Attendance Records</h1>
@@ -307,7 +311,7 @@ export function AttendanceTab({
               ) : (
                 attendance.slice(0, 50).map((rec, idx) => (
                   <tr key={idx} className="table-row">
-                    <td className="table-cell font-semibold" style={{ color: "var(--text-primary)" }}>{rec.user_name}</td>
+                    <td className="table-cell font-semibold" style={{ color: "var(--text-primary)" }}><button type="button" className="underline underline-offset-2 text-left" title="See biometric punches" onClick={() => setPunches({ id: rec.user_id, date: rec.date })} data-testid={`att-punches-${rec.user_id}`}>{rec.user_name}</button></td>
                     <td className="table-cell whitespace-nowrap">{format(new Date(rec.date), "MMM d, yyyy")}</td>
                     <td className="table-cell whitespace-nowrap font-medium" style={{ color: "var(--text-secondary)" }}>{format(new Date(rec.clock_in), "h:mm a")}</td>
                     <td className="table-cell whitespace-nowrap font-medium" style={{ color: "var(--text-secondary)" }}>

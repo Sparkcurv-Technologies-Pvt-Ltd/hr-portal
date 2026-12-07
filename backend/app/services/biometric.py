@@ -99,6 +99,16 @@ def match_user(pin: str, users: list):
     return None
 
 
+# A repeat punch this soon after the first is the same Login pressed again, not a Logout
+REPEAT_MINUTES = 5
+
+
+def login_logout(times: list) -> tuple:
+    """``(first, last)`` as HH:MM from one day's sorted ``YYYY-MM-DD HH:MM:SS`` punches. The first is the Login, the last the Logout."""
+    first, last = (datetime.strptime(t, "%Y-%m-%d %H:%M:%S") for t in (times[0], times[-1]))
+    return times[0][11:16], times[-1][11:16] if (last - first).total_seconds() >= REPEAT_MINUTES * 60 else None
+
+
 async def day_summary(date: str, users: list) -> dict:
     """``{"rows": [...one per matched employee...], "unmatched": [pins with no employee]}`` for a date."""
     punches = await execute_query(
@@ -113,13 +123,14 @@ async def day_summary(date: str, users: list) -> dict:
         by_user.setdefault(u["id"], []).append(p)
     rows = {}
     for uid, plist in by_user.items():
-        rows[uid] = {"pin": plist[0]["pin"], "first": plist[0]["punch_time"][11:16], "last": plist[-1]["punch_time"][11:16] if len(plist) > 1 else None,
+        first, last = login_logout([p["punch_time"] for p in plist])
+        rows[uid] = {"pin": plist[0]["pin"], "first": first, "last": last,
                      "count": len(plist), "verify": VERIFY_NAMES.get(plist[0]["verify"] or "", None)}
     return {"by_user": rows, "unmatched": sorted(unmatched)}
 
 
 async def user_days(user: dict, month: str) -> list:
-    """One employee's punches per day for a month ``YYYY-MM``: ``[{date, first, last, count, verify}]``, newest day first."""
+    """One employee's punches per day for a month ``YYYY-MM``: ``[{date, first, last, count, verify, punches}]``, newest day first."""
     punches = await execute_query(
         "SELECT pin, punch_time, verify FROM biometric_punches WHERE punch_date LIKE %s ORDER BY punch_time", (month + "%",), fetch_all=True
     ) or []
@@ -127,5 +138,9 @@ async def user_days(user: dict, month: str) -> list:
     for p in punches:
         if match_user(p["pin"], [user]):
             days.setdefault(p["punch_time"][:10], []).append(p)
-    return [{"date": d, "first": pl[0]["punch_time"][11:16], "last": pl[-1]["punch_time"][11:16] if len(pl) > 1 else None, "count": len(pl),
-             "verify": VERIFY_NAMES.get(pl[0]["verify"] or "")} for d, pl in sorted(days.items(), reverse=True)]
+    result = []
+    for d, pl in sorted(days.items(), reverse=True):
+        first, last = login_logout([p["punch_time"] for p in pl])
+        result.append({"date": d, "first": first, "last": last, "count": len(pl), "verify": VERIFY_NAMES.get(pl[0]["verify"] or ""),
+                       "punches": [{"time": p["punch_time"][11:19], "verify": VERIFY_NAMES.get(p["verify"] or "")} for p in pl]})
+    return result

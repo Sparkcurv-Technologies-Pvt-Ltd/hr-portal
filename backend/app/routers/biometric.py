@@ -118,6 +118,25 @@ async def biometric_day(request: Request, date: str = ""):
     return result
 
 
+@biometric_router.get("/employee/{employee_id}")
+async def biometric_employee(employee_id: int, request: Request, month: str = ""):
+    """Every punch of one employee for a month, by date. Your own, or anyone you can see in attendance."""
+    user = await get_current_user(request)
+    employee = await execute_query("SELECT id, name, employee_code, reporting_manager_id FROM users WHERE id = %s", (employee_id,), fetch_one=True)
+    if employee_id != user["id"]:
+        _, team_only = await _viewer_scope(request)
+        if team_only and (not employee or employee["reporting_manager_id"] != user["id"]):
+            raise HTTPException(status_code=403, detail="You can only see your own team")
+    if not employee:
+        raise HTTPException(status_code=404, detail="Employee not found")
+    month = month or datetime.now(APP_TIMEZONE).strftime("%Y-%m")
+    try:
+        datetime.strptime(month, "%Y-%m")
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Month must look like 2026-12")
+    return {"name": employee["name"], "employee_code": employee["employee_code"], "month": month, "days": await biometric.user_days(employee, month)}
+
+
 @biometric_router.post("/devices/{serial}/approval")
 async def set_device_approval(serial: str, request: Request, approved: bool = True):
     await require_admin(request)
