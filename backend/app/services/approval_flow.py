@@ -30,6 +30,16 @@ async def scope(viewer: dict) -> tuple:
     return final or has_permission(perms, "approvals", "view"), final
 
 
+# The final step of these leave types is open to everyone with the Admin role, without a Role Access tick
+ADMIN_LEAVE_TYPES = ("maternity", "paternity", "bereavement")
+
+
+def admin_role_leave(kind: str, viewer: dict, req: dict) -> bool:
+    """True if ``viewer`` may give the final decision on ``req`` through the Admin role. Never on their own request."""
+    return (kind == "leave" and viewer.get("stored_role") == "admin" and bool(req)
+            and req.get("leave_type") in ADMIN_LEAVE_TYPES and int(req["user_id"]) != int(viewer["id"]))
+
+
 async def has_reports(user_id: int) -> bool:
     return bool(await execute_query("SELECT id FROM users WHERE reporting_manager_id = %s AND id != %s LIMIT 1", (user_id, user_id), fetch_one=True))
 
@@ -78,16 +88,21 @@ async def list_requests(kind: str, viewer: dict, status: str = None) -> list:
         conditions.append("status = %s")
         args.append(status)
     if not is_admin:
-        conditions.append("user_id IN (SELECT id FROM users WHERE reporting_manager_id = %s)")
+        mine_only = "user_id IN (SELECT id FROM users WHERE reporting_manager_id = %s)"
         args.append(viewer["id"])
+        if kind == "leave" and viewer.get("stored_role") == "admin":
+            mine_only = f"({mine_only} OR (leave_type IN (%s, %s, %s) AND user_id != %s))"
+            args += [*ADMIN_LEAVE_TYPES, viewer["id"]]
+        conditions.append(mine_only)
     where = " WHERE " + " AND ".join(conditions) if conditions else ""
     rows = await execute_query(f"SELECT * FROM {table}{where} ORDER BY created_at DESC", tuple(args) if args else None, fetch_all=True)
     result = await with_stages(kind, rows)
     mine = {r["id"] for r in (await execute_query("SELECT id FROM users WHERE reporting_manager_id = %s", (viewer["id"],), fetch_all=True) or [])}
     for d in result:
         as_manager = d["awaiting"] == "manager" and int(d["user_id"]) in mine
-        d["can_approve"] = (final and d["awaiting"] == "admin") or as_manager
-        d["can_reject"] = d["status"] == "pending" and (final or (int(d["user_id"]) in mine and not d.get("manager_approved_at")))
+        row_final = final or admin_role_leave(kind, viewer, d)
+        d["can_approve"] = (row_final and d["awaiting"] == "admin") or as_manager
+        d["can_reject"] = d["status"] == "pending" and (row_final or (int(d["user_id"]) in mine and not d.get("manager_approved_at")))
         d["id"] = str(d["id"])
         d["user_id"] = str(d["user_id"])
     return result
@@ -101,6 +116,7 @@ async def review(kind: str, reviewer: dict, request_id: int, action: str) -> tup
         raise HTTPException(status_code=400, detail="Invalid action")
     req = await execute_query(f"SELECT * FROM {table} WHERE id = %s", (request_id,), fetch_one=True)
     _, is_admin = await scope(reviewer)
+    is_admin = is_admin or admin_role_leave(kind, reviewer, req)
     if not is_admin:
         member = req and await execute_query("SELECT reporting_manager_id FROM users WHERE id = %s", (req["user_id"],), fetch_one=True)
         if not member or member["reporting_manager_id"] != reviewer["id"] or req["user_id"] == reviewer["id"]:
@@ -134,8 +150,12 @@ async def pending_count(kind: str, viewer: dict) -> int:
     if (await scope(viewer))[1]:
         rows = await execute_query(f"SELECT * FROM {table} WHERE status = 'pending'", fetch_all=True)
         return sum(r["awaiting"] == "admin" for r in await with_stages(kind, rows))
-    row = await execute_query(
-        f"SELECT COUNT(*) AS cnt FROM {table} r JOIN users u ON u.id = r.user_id "
-        "WHERE r.status = 'pending' AND r.manager_approved_at IS NULL AND u.reporting_manager_id = %s", (viewer["id"],), fetch_one=True
+    rows = await execute_query(
+        f"SELECT r.id FROM {table} r JOIN users u ON u.id = r.user_id "
+        "WHERE r.status = 'pending' AND r.manager_approved_at IS NULL AND u.reporting_manager_id = %s", (viewer["id"],), fetch_all=True
     )
-    return row["cnt"]
+    waiting = {r["id"] for r in (rows or [])}
+    if kind == "leave" and viewer.get("stored_role") == "admin":
+        pending = await execute_query(f"SELECT * FROM {table} WHERE status = 'pending'", fetch_all=True)
+        waiting |= {r["id"] for r in await with_stages(kind, pending) if r["awaiting"] == "admin" and admin_role_leave(kind, viewer, r)}
+    return len(waiting)

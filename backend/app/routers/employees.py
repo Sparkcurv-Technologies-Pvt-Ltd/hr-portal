@@ -19,7 +19,7 @@ from app.services import biometric
 employees_router = APIRouter(prefix="/employees")
 
 PROFILE_COLUMNS = ("id, name, email, role, department, position, avatar_url, employee_code, date_of_birth, date_of_joining, shift, created_at, "
-                   "reporting_manager_id, casual_leave, sick_leave, marriage_leave, loss_of_pay, permission_hours, basic_salary, "
+                   "reporting_manager_id, casual_leave, sick_leave, marriage_leave, earned_leave, loss_of_pay, permission_hours, basic_salary, "
                    "phone, personal_email, address, permanent_address, emergency_name, emergency_relation, emergency_phone, bank_name, ifsc, bank_account, pan, aadhaar")
 
 CONTACT_FIELDS = ("phone", "personal_email", "address", "permanent_address", "emergency_name", "emergency_relation", "emergency_phone")
@@ -84,7 +84,7 @@ async def employee_profile(employee_id: str, request: Request):
     if sections["requests"]:
         cols = "id, status, reason, created_at, manager_approved_by"
         result["leave"] = {
-            "balances": {"casual": u["casual_leave"], "sick": u["sick_leave"], "marriage": u["marriage_leave"], "loss_of_pay": u["loss_of_pay"], "permission_hours": u["permission_hours"]},
+            "balances": {"sick": u["sick_leave"], "marriage": u["marriage_leave"], "earned": u["earned_leave"], "loss_of_pay": u["loss_of_pay"], "permission_hours": u["permission_hours"]},
             "leaves": _clean(await execute_query(f"SELECT {cols}, leave_type, start_date, end_date, days FROM leave_requests WHERE user_id = %s ORDER BY id DESC LIMIT 10", (target_id,), fetch_all=True)),
             "wfh": _clean(await execute_query(f"SELECT {cols}, date FROM wfh_requests WHERE user_id = %s ORDER BY id DESC LIMIT 10", (target_id,), fetch_all=True)),
             "permissions": _clean(await execute_query(f"SELECT {cols}, date, duration_minutes FROM permissions WHERE user_id = %s ORDER BY id DESC LIMIT 10", (target_id,), fetch_all=True)),

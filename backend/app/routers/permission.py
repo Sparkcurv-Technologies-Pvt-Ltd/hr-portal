@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, HTTPException, Request
 
-from app.core.config import MAX_PERMISSION_PER_USE, MONTHLY_PERMISSION_HOURS, REQUEST_NOTIFY_EMAILS
+from app.core.config import APP_TIMEZONE, MAX_PERMISSION_PER_USE, MONTHLY_PERMISSION_HOURS, REQUEST_NOTIFY_EMAILS
 from app.core.email import _request_email_html, _send_email
 from app.core.log import logger
 from app.core.security import get_current_user
@@ -23,17 +23,30 @@ def _monthly_allowance_hours(user: dict) -> float:
     return float(hours) if hours is not None else MONTHLY_PERMISSION_HOURS
 
 
+async def _used_minutes(user_id: int, month: str) -> int:
+    """Pending and approved minutes dated in one month (``YYYY-MM``). Each month stands alone: nothing carries forward."""
+    rows = await execute_query(
+        "SELECT duration_minutes FROM permissions WHERE user_id = %s AND date LIKE %s AND status IN ('approved', 'pending')",
+        (user_id, f"{month}-%"), fetch_all=True
+    )
+    return sum(r["duration_minutes"] for r in (rows or []))
+
+
+def _check_date(value: str) -> str:
+    """Permission is approved in advance, so the date is today or later."""
+    try:
+        day = datetime.strptime(value, "%Y-%m-%d").date()
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail="Choose a valid date")
+    if day < datetime.now(APP_TIMEZONE).date():
+        raise HTTPException(status_code=400, detail="Permission needs prior approval, so you can't apply for a past date")
+    return day.strftime("%Y-%m-%d")
+
+
 @permission_router.get("/balance")
 async def get_permission_balance(request: Request):
     user = await get_current_user(request)
-    now = datetime.now(timezone.utc)
-    month_start = now.replace(day=1).strftime("%Y-%m-%d")
-
-    rows = await execute_query(
-        "SELECT duration_minutes FROM permissions WHERE user_id = %s AND date >= %s AND status IN ('approved', 'pending')",
-        (user["id"], month_start), fetch_all=True
-    )
-    used_minutes = sum(r["duration_minutes"] for r in (rows or []))
+    used_minutes = await _used_minutes(user["id"], datetime.now(APP_TIMEZONE).strftime("%Y-%m"))
     allowance_hours = _monthly_allowance_hours(user)
     return {
         "monthly_allowance_hours": allowance_hours, "used_minutes": used_minutes,
@@ -50,15 +63,11 @@ async def request_permission(perm_data: PermissionRequest, request: Request):
         raise HTTPException(status_code=400, detail="Invalid duration")
 
     now = datetime.now(timezone.utc)
-    month_start = now.replace(day=1).strftime("%Y-%m-%d")
-    rows = await execute_query(
-        "SELECT duration_minutes FROM permissions WHERE user_id = %s AND date >= %s AND status IN ('approved', 'pending')",
-        (user["id"], month_start), fetch_all=True
-    )
-    used_minutes = sum(r["duration_minutes"] for r in (rows or []))
+    perm_data.date = _check_date(perm_data.date)
+    used_minutes = await _used_minutes(user["id"], perm_data.date[:7])
     remaining = (_monthly_allowance_hours(user) * 60) - used_minutes
     if perm_data.duration_minutes > remaining:
-        raise HTTPException(status_code=400, detail=f"Insufficient permission balance. Remaining: {remaining} minutes")
+        raise HTTPException(status_code=400, detail=f"Insufficient permission balance for that month. Remaining: {remaining:g} minutes")
 
     perm_id = await execute_query(
         "INSERT INTO permissions (user_id, user_name, user_email, duration_minutes, reason, date, status, created_at) VALUES (%s, %s, %s, %s, %s, %s, 'pending', %s)",

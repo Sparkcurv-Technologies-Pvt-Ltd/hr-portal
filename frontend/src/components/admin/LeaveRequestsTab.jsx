@@ -74,7 +74,7 @@ export function LeaveRequestsTab({ api, leaveRequests, fetchData }) {
                     <p className="font-semibold text-slate-900 text-sm">{req.user_name}</p>
                     <p className="text-xs text-slate-400">{req.user_email}</p>
                   </td>
-                  <td className="table-cell"><span className="chip capitalize">{req.leave_type}{req.is_half_day ? " · Half day" : ""}</span></td>
+                  <td className="table-cell"><span className="chip capitalize">{req.leave_type}{req.is_half_day ? ` · Half day${req.half_day_slot ? ` (${req.half_day_slot})` : ""}` : ""}</span></td>
                   <td className="table-cell">
                     <p className="text-sm font-medium text-slate-700">{req.is_half_day ? format(new Date(req.start_date), "MMM d, yyyy") : `${format(new Date(req.start_date), "MMM d")} - ${format(new Date(req.end_date), "MMM d, yyyy")}`}</p>
                     <p className="text-xs text-slate-400">{req.days} day(s)</p>

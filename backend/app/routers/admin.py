@@ -25,7 +25,7 @@ from app.schemas.auth import UserRegister
 from app.schemas.employees import ApprovalLimits, EmployeeUpdate, ReportingManagerAssign, PasswordReset, SalaryUpdate, ShiftAssign
 from app.schemas.leave import LeaveBalanceUpdate
 from app.schemas.payroll import BulkPayrollGenerate, CustomDeductionCreate, PayslipGenerate
-from app.services import approval_flow, approval_limits, leave_policy
+from app.services import approval_flow, approval_limits, el_encashment, leave_policy
 from app.services.geofence import get_office_settings
 from app.services.media import _get_image_db, _save_image_db
 from app.services.payroll import month_deductions, _get_salary_components, _run_bulk_payroll, email_payslips_in_background, send_payslip_email
@@ -65,7 +65,7 @@ async def get_all_employees(request: Request):
     full_access = viewer.get("role") == "admin" and not viewer.get("_granted")
     # a granted viewer carries role "admin" for this request, so read their grants from the real account
     perms = {} if full_access else await effective_module_permissions(await get_current_user(request))
-    rows = await execute_query("SELECT id, email, name, role, department, position, avatar_url, created_at, casual_leave, sick_leave, marriage_leave, date_of_joining, loss_of_pay, permission_hours, half_day_leave, shift, basic_salary, employee_code, wfh_limit, gps_tracking_enabled, timer_access_enabled, full_day_required, email_notifications, reporting_manager_id, is_cr_approver, date_of_birth FROM users ORDER BY created_at DESC", fetch_all=True)
+    rows = await execute_query("SELECT id, email, name, role, department, position, avatar_url, created_at, casual_leave, sick_leave, marriage_leave, earned_leave, date_of_joining, loss_of_pay, permission_hours, half_day_leave, shift, basic_salary, employee_code, wfh_limit, gps_tracking_enabled, timer_access_enabled, full_day_required, email_notifications, reporting_manager_id, is_cr_approver, date_of_birth FROM users ORDER BY created_at DESC", fetch_all=True)
     mute_rows = await execute_query("SELECT user_id, category FROM user_email_mutes", fetch_all=True)
     muted_by_user = {}
     for m in (mute_rows or []):
@@ -127,13 +127,13 @@ async def create_employee(user_data: UserRegister, request: Request):
         employee_code = f"SC{next_num}"
 
     user_id = await execute_query(
-        """INSERT INTO users (email, password_hash, name, role, department, position, avatar_url, created_at, casual_leave, sick_leave, loss_of_pay, permission_hours, half_day_leave, shift, employee_code, wfh_limit, date_of_birth, reporting_manager_id, date_of_joining, leave_year)
-           VALUES (%s, %s, %s, %s, %s, %s, '', %s, %s, %s, 0, %s, 0, '', %s, 4, %s, %s, %s, %s)""",
-        (email, hashed, user_data.name, role, user_data.department, user_data.position, datetime.now(timezone.utc).isoformat(), allowance["casual"], allowance["sick"], MONTHLY_PERMISSION_HOURS, employee_code, user_data.date_of_birth, manager_id, joined.isoformat(), leave_year),
+        """INSERT INTO users (email, password_hash, name, role, department, position, avatar_url, created_at, earned_leave, sick_leave, loss_of_pay, permission_hours, half_day_leave, shift, employee_code, wfh_limit, date_of_birth, reporting_manager_id, date_of_joining, leave_year, el_credit_date)
+           VALUES (%s, %s, %s, %s, %s, %s, '', %s, %s, %s, 0, %s, 0, '', %s, 4, %s, %s, %s, %s, %s)""",
+        (email, hashed, user_data.name, role, user_data.department, user_data.position, datetime.now(timezone.utc).isoformat(), allowance["earned"], allowance["sick"], MONTHLY_PERMISSION_HOURS, employee_code, user_data.date_of_birth, manager_id, joined.isoformat(), leave_year, max(joined, leave_policy.today()).isoformat()),
         last_id=True
     )
 
-    return {"id": str(user_id), "email": email, "name": user_data.name, "role": role, "department": user_data.department, "position": user_data.position, "avatar_url": "", "casual_leave": allowance["casual"], "sick_leave": allowance["sick"], "date_of_joining": joined.isoformat(), "loss_of_pay": 0, "permission_hours": MONTHLY_PERMISSION_HOURS, "half_day_leave": 0, "shift": "", "employee_code": employee_code, "wfh_limit": None, "date_of_birth": user_data.date_of_birth}
+    return {"id": str(user_id), "email": email, "name": user_data.name, "role": role, "department": user_data.department, "position": user_data.position, "avatar_url": "", "earned_leave": allowance["earned"], "sick_leave": allowance["sick"], "date_of_joining": joined.isoformat(), "loss_of_pay": 0, "permission_hours": MONTHLY_PERMISSION_HOURS, "half_day_leave": 0, "shift": "", "employee_code": employee_code, "wfh_limit": None, "date_of_birth": user_data.date_of_birth}
 
 async def _require_reporting_manager(manager_id: Optional[int], employee_id: Optional[int] = None) -> int:
     """Every employee needs a reporting manager: any existing person other than themselves."""
@@ -384,7 +384,7 @@ async def update_leave_balance(employee_id: str, data: LeaveBalanceUpdate, reque
         raise HTTPException(status_code=404, detail="Employee not found")
     fields, values = [], []
     # All fields: sent as null = clear to null, not sent = skip
-    for field in ["casual_leave", "sick_leave", "marriage_leave", "loss_of_pay", "permission_hours", "wfh_limit"]:
+    for field in ["sick_leave", "marriage_leave", "earned_leave", "loss_of_pay", "permission_hours", "wfh_limit"]:
         if field in data.model_fields_set:
             fields.append(f"{field} = %s"); values.append(getattr(data, field))
     if not fields:
@@ -397,7 +397,7 @@ async def update_leave_balance(employee_id: str, data: LeaveBalanceUpdate, reque
 async def get_employee_leave_balance(employee_id: str, request: Request):
     await require_permission(request, "employees", "view")
     emp = await execute_query(
-        "SELECT casual_leave, sick_leave, marriage_leave, loss_of_pay, permission_hours, wfh_limit FROM users WHERE id = %s",
+        "SELECT casual_leave, sick_leave, marriage_leave, earned_leave, loss_of_pay, permission_hours, wfh_limit FROM users WHERE id = %s",
         (int(employee_id),), fetch_one=True
     )
     if not emp:
@@ -608,7 +608,7 @@ async def review_leave_request(leave_id: str, request: Request, action: str):
     if action == "approve":
         if leave_req["leave_type"] == "loss_of_pay":
             await execute_query("UPDATE users SET loss_of_pay = loss_of_pay + %s WHERE id = %s", (leave_req["days"], leave_req["user_id"]))
-        else:
+        elif leave_req["leave_type"] in leave_policy.BALANCE_TYPES:
             leave_field = f"{leave_req['leave_type']}_leave"
             await execute_query(f"UPDATE users SET {leave_field} = {leave_field} - %s WHERE id = %s", (leave_req["days"], leave_req["user_id"]))
 
@@ -752,19 +752,23 @@ async def generate_payslip(data: PayslipGenerate, request: Request):
     deductions, total_deductions = await month_deductions(int(data.employee_id), basic_salary, data.month, data.year)
 
     month_names = ["", "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
-    net_pay = basic_salary - total_deductions
+    await el_encashment.record_year_end()
+    encash_days = await el_encashment.unpaid_days(int(data.employee_id))
+    encash = el_encashment.amount_for(basic_salary, encash_days)
+    net_pay = basic_salary - total_deductions + encash
 
     payslip_id = await execute_query(
-        """INSERT INTO payslips (employee_id, employee_name, employee_email, department, position, month, year, month_name, basic_salary, deduction_details, total_deductions, net_pay, generated_by, created_at)
-           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+        """INSERT INTO payslips (employee_id, employee_name, employee_email, department, position, month, year, month_name, basic_salary, deduction_details, total_deductions, net_pay, generated_by, created_at, el_encashment, el_encashment_days)
+           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
         (int(data.employee_id), employee["name"], employee.get("email", ""), employee.get("department", ""), employee.get("position", ""),
          data.month, data.year, month_names[data.month], basic_salary, json.dumps(deductions), round(total_deductions, 2), round(net_pay, 2),
-         admin["name"], datetime.now(timezone.utc).isoformat()),
+         admin["name"], datetime.now(timezone.utc).isoformat(), encash, encash_days),
         last_id=True
     )
+    await el_encashment.mark_paid(int(data.employee_id), payslip_id)
     email_payslips_in_background([payslip_id])
 
-    return {"id": str(payslip_id), "employee_id": str(data.employee_id), "employee_name": employee["name"], "emailed_to": employee.get("email") or None, "month": data.month, "year": data.year, "month_name": month_names[data.month], "basic_salary": basic_salary, "deduction_details": deductions, "total_deductions": round(total_deductions, 2), "net_pay": round(net_pay, 2), "generated_by": admin["name"], "created_at": datetime.now(timezone.utc).isoformat()}
+    return {"id": str(payslip_id), "employee_id": str(data.employee_id), "employee_name": employee["name"], "emailed_to": employee.get("email") or None, "month": data.month, "year": data.year, "month_name": month_names[data.month], "basic_salary": basic_salary, "deduction_details": deductions, "total_deductions": round(total_deductions, 2), "net_pay": round(net_pay, 2), "el_encashment": encash, "el_encashment_days": encash_days, "generated_by": admin["name"], "created_at": datetime.now(timezone.utc).isoformat()}
 
 @admin_router.get("/payslips")
 async def get_all_payslips(request: Request, month: Optional[int] = None, year: Optional[int] = None):
@@ -798,6 +802,7 @@ async def delete_payslip(payslip_id: str, request: Request):
     result = await execute_query("DELETE FROM payslips WHERE id = %s", (int(payslip_id),))
     if result == 0:
         raise HTTPException(status_code=404, detail="Payslip not found")
+    await el_encashment.release(int(payslip_id))
     return {"message": "Payslip deleted"}
 
 @admin_router.post("/payslips/{payslip_id}/email")
@@ -963,19 +968,19 @@ async def payroll_summary(request: Request, year: Optional[int] = None):
 
     # Monthly summary
     monthly = await execute_query(
-        "SELECT month, year, SUM(basic_salary) as total_gross, SUM(total_deductions) as total_ded, SUM(net_pay) as total_net, COUNT(*) as emp_count FROM payslips WHERE year = %s GROUP BY month, year ORDER BY month",
+        "SELECT month, year, SUM(basic_salary + COALESCE(el_encashment, 0)) as total_gross, SUM(total_deductions) as total_ded, SUM(net_pay) as total_net, COUNT(*) as emp_count FROM payslips WHERE year = %s GROUP BY month, year ORDER BY month",
         (year,), fetch_all=True
     )
 
     # Department breakdown
     dept = await execute_query(
-        "SELECT department, SUM(basic_salary) as total_gross, SUM(net_pay) as total_net, COUNT(*) as emp_count FROM payslips WHERE year = %s GROUP BY department ORDER BY total_gross DESC",
+        "SELECT department, SUM(basic_salary + COALESCE(el_encashment, 0)) as total_gross, SUM(net_pay) as total_net, COUNT(*) as emp_count FROM payslips WHERE year = %s GROUP BY department ORDER BY total_gross DESC",
         (year,), fetch_all=True
     )
 
     # YTD totals
     ytd = await execute_query(
-        "SELECT SUM(basic_salary) as total_gross, SUM(total_deductions) as total_ded, SUM(net_pay) as total_net, COUNT(*) as total_payslips FROM payslips WHERE year = %s",
+        "SELECT SUM(basic_salary + COALESCE(el_encashment, 0)) as total_gross, SUM(total_deductions) as total_ded, SUM(net_pay) as total_net, COUNT(*) as total_payslips FROM payslips WHERE year = %s",
         (year,), fetch_one=True
     )
 
@@ -1136,8 +1141,8 @@ async def admin_action_cr(cr_id: str, request: Request):
                 applied_changes = json.dumps({"type": "salary_revision", "new_value": new_salary})
             elif cr_type == "Leave Adjustment":
                 new_leave = float(apply_value)
-                await execute_query("UPDATE users SET casual_leave = %s WHERE id = %s", (new_leave, requester_id))
-                applied_changes = json.dumps({"type": "leave_adjustment", "casual_leave": new_leave})
+                await execute_query("UPDATE users SET earned_leave = %s WHERE id = %s", (new_leave, requester_id))
+                applied_changes = json.dumps({"type": "leave_adjustment", "earned_leave": new_leave})
             elif cr_type == "Shift Change":
                 new_shift = str(apply_value).strip()
                 await execute_query("UPDATE users SET shift = %s WHERE id = %s", (new_shift, requester_id))

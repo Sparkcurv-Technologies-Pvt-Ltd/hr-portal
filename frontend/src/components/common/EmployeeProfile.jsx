@@ -227,7 +227,7 @@ export function EmployeeProfile({ api, employeeId, onBack }) {
         {active === "leave" && l && (
           <>
             <div className="grid grid-cols-2 md:grid-cols-5 gap-3" data-testid="profile-leave">
-              {[["Casual leave left", l.balances.casual], ["Sick leave left", l.balances.sick], ["Marriage leave", l.balances.marriage], ["Loss of pay days", l.balances.loss_of_pay], ["Permission hours left", l.balances.permission_hours]].map(([label, v]) => (
+              {[["Earned leave left", l.balances.earned], ["Sick leave left", l.balances.sick], ["Marriage leave", l.balances.marriage], ["Loss of pay days", l.balances.loss_of_pay], ["Permission hours left", l.balances.permission_hours]].map(([label, v]) => (
                 <div key={label} className="section-card p-4"><p className="text-xs" style={{ color: "var(--text-muted)" }}>{label}</p><p className="text-2xl font-bold font-['Outfit'] tabular-nums">{v ?? 0}</p></div>
               ))}
             </div>

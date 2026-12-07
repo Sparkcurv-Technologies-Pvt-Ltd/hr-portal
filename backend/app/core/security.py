@@ -43,7 +43,7 @@ def create_refresh_token(user_id: int) -> str:
     return jwt.encode(payload, get_jwt_secret(), algorithm=JWT_ALGORITHM)
 
 # Auth dependency
-USER_COLUMNS = "id, email, name, role, department, position, avatar_url, casual_leave, sick_leave, marriage_leave, loss_of_pay, permission_hours, half_day_leave, shift, basic_salary, employee_code, gps_tracking_enabled, timer_access_enabled, full_day_required, vault_editor, reporting_manager_id"
+USER_COLUMNS = "id, email, name, role, department, position, avatar_url, casual_leave, sick_leave, marriage_leave, earned_leave, loss_of_pay, permission_hours, half_day_leave, shift, basic_salary, employee_code, gps_tracking_enabled, timer_access_enabled, full_day_required, vault_editor, reporting_manager_id"
 
 def apply_effective_role(user: dict) -> dict:
     """An admin who is not a superadmin has no automatic access: for every check they count as a manager whose access is

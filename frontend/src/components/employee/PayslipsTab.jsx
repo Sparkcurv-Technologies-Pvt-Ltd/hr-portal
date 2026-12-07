@@ -74,7 +74,7 @@ export function PayslipsTab({ api, payslips }) {
                   <td className="table-cell font-semibold text-slate-900">{ps.month_name} {ps.year}</td>
                   <td className="table-cell">₹{ps.basic_salary?.toLocaleString()}</td>
                   <td className="table-cell font-medium" style={{ color: 'var(--badge-red-text)' }}>-₹{ps.total_deductions?.toLocaleString()}</td>
-                  <td className="table-cell font-bold" style={{ color: 'var(--badge-green-text)' }}>₹{ps.net_pay?.toLocaleString()}</td>
+                  <td className="table-cell font-bold" style={{ color: 'var(--badge-green-text)' }}>₹{ps.net_pay?.toLocaleString()}{ps.el_encashment > 0 && <span className="block text-xs font-normal text-slate-500">includes ₹{ps.el_encashment.toLocaleString()} leave encashment</span>}</td>
                   <td className="table-cell text-slate-500">
                     {format(new Date(ps.created_at), "MMM d, yyyy")}
                   </td>

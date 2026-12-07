@@ -784,7 +784,7 @@ export function PayrollTab({
                       <td className="table-cell font-medium whitespace-nowrap" style={{ color: "var(--text-secondary)" }}>{ps.month_name} {ps.year}</td>
                       <td className="table-cell tabular-nums whitespace-nowrap">₹{ps.basic_salary?.toLocaleString()}</td>
                       <td className="table-cell tabular-nums whitespace-nowrap" style={{ color: "var(--badge-red-text)" }}>-₹{ps.total_deductions?.toLocaleString()}</td>
-                      <td className="table-cell tabular-nums whitespace-nowrap font-bold" style={{ color: "var(--badge-green-text)" }}>₹{ps.net_pay?.toLocaleString()}</td>
+                      <td className="table-cell tabular-nums whitespace-nowrap font-bold" style={{ color: "var(--badge-green-text)" }}>₹{ps.net_pay?.toLocaleString()}{ps.el_encashment > 0 && <span className="block text-xs font-normal text-slate-500">includes ₹{ps.el_encashment.toLocaleString()} leave encashment</span>}</td>
                       <td className="table-cell">
                         <div className="flex items-center gap-1.5">
                           <Button

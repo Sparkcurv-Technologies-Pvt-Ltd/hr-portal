@@ -4,15 +4,15 @@ import { toast } from "sonner";
 // State + handlers for the admin "Edit Leave Balance" dialog (opened from the Employees table).
 export function useLeaveBalanceEditor(api, fetchData, setLoading) {
   const [leaveBalanceOpen, setLeaveBalanceOpen] = useState(false);
-  const [leaveBalanceForm, setLeaveBalanceForm] = useState({ casual_leave: null, sick_leave: null, marriage_leave: 0, loss_of_pay: 0, permission_hours: 2, wfh_limit: null });
+  const [leaveBalanceForm, setLeaveBalanceForm] = useState({ sick_leave: null, marriage_leave: 0, earned_leave: 0, loss_of_pay: 0, permission_hours: 2, wfh_limit: null });
   const [leaveBalanceEmp, setLeaveBalanceEmp] = useState(null);
 
   const openLeaveBalanceModal = (emp) => {
     setLeaveBalanceEmp(emp);
     setLeaveBalanceForm({
-      casual_leave: emp.casual_leave ?? null,
       sick_leave: emp.sick_leave ?? null,
       marriage_leave: emp.marriage_leave ?? 0,
+      earned_leave: emp.earned_leave ?? 0,
       loss_of_pay: emp.loss_of_pay ?? 0,
       permission_hours: emp.permission_hours ?? 2,
       wfh_limit: emp.wfh_limit ?? null

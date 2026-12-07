@@ -8,7 +8,8 @@ from app.core.config import DEFAULT_HOLIDAYS, DEFAULT_SALARY_COMPONENTS, FINANCE
 from app.core.log import logger
 from app.core.security import hash_password
 from app.db import execute_query, get_pool
-from app.services.policy_texts import APPROVAL, LEAVE, PERMISSION, WFH
+from app.services.handbook_texts import HANDBOOK_POLICIES
+from app.services.policy_texts import APPROVAL, LEAVE, LATE_COMING, PERMISSION, WFH, WORKING_HOURS
 from app.services.leave_policy import start_leave_renewal
 from app.services.media import _save_image_db
 from app.services.payroll import _payslip_scheduler_loop
@@ -606,7 +607,7 @@ async def startup():
                         logger.warning(f"Could not add {column} to {table}: {e}")
 
         # Migration: leave allowance (joining date, the year balances belong to, marriage leave)
-        for column in ("date_of_joining VARCHAR(20) DEFAULT NULL", "leave_year INT DEFAULT NULL", "marriage_leave FLOAT DEFAULT 0"):
+        for column in ("date_of_joining VARCHAR(20) DEFAULT NULL", "leave_year INT DEFAULT NULL", "marriage_leave FLOAT DEFAULT 0", "earned_leave FLOAT DEFAULT 0", "el_credit_date VARCHAR(20) DEFAULT NULL"):
             try:
                 await execute_query(f"SELECT {column.split()[0]} FROM users LIMIT 1", fetch_one=True)
             except Exception:
@@ -614,6 +615,44 @@ async def startup():
                     await execute_query(f"ALTER TABLE users ADD COLUMN {column}")
                 except Exception as e:
                     logger.warning(f"Could not add {column} to users: {e}")
+
+        # Late coming: one saved result per person and month, so Earned Leave is taken only once
+        try:
+            await execute_query("""CREATE TABLE IF NOT EXISTS late_settlements (
+                id INT AUTO_INCREMENT PRIMARY KEY, user_id INT NOT NULL, month INT NOT NULL, year INT NOT NULL,
+                late_minutes INT DEFAULT 0, el_days FLOAT DEFAULT 0, unpaid_minutes INT DEFAULT 0, created_at VARCHAR(64),
+                UNIQUE KEY uq_late (user_id, month, year))""")
+        except Exception as e:
+            logger.warning(f"Could not create late_settlements: {e}")
+
+        # Earned Leave paid in cash at year end
+        try:
+            await execute_query("""CREATE TABLE IF NOT EXISTS el_encashments (
+                id INT AUTO_INCREMENT PRIMARY KEY, user_id INT NOT NULL, year INT NOT NULL, days FLOAT DEFAULT 0,
+                payslip_id INT DEFAULT NULL, created_at VARCHAR(64), UNIQUE KEY uq_el_year (user_id, year))""")
+            for column in ("el_encashment", "el_encashment_days"):
+                if not await execute_query(f"SHOW COLUMNS FROM payslips LIKE '{column}'", fetch_all=True):
+                    await execute_query(f"ALTER TABLE payslips ADD COLUMN {column} FLOAT DEFAULT 0")
+        except Exception as e:
+            logger.warning(f"Could not set up EL encashment: {e}")
+
+        # Handbook policies: added once if missing; edits and deletions made in the app are kept
+        try:
+            await execute_query("CREATE TABLE IF NOT EXISTS policy_seeded (title VARCHAR(200) PRIMARY KEY)")
+            for title, category, content, icon, order in (LATE_COMING, *HANDBOOK_POLICIES):
+                if await execute_query("INSERT IGNORE INTO policy_seeded (title) VALUES (%s)", (title,)) and not await execute_query("SELECT id FROM policies WHERE title = %s", (title,), fetch_one=True):
+                    now = datetime.now(timezone.utc).isoformat()
+                    await execute_query("INSERT INTO policies (title, category, content, icon, sort_order, created_at, updated_at) VALUES (%s, %s, %s, %s, %s, %s, %s)",
+                                        (title, category, content, icon, order, now, now))
+        except Exception as e:
+            logger.warning(f"Could not add handbook policies: {e}")
+
+        # Morning or afternoon half-day leave
+        try:
+            if not await execute_query("SHOW COLUMNS FROM leave_requests LIKE 'half_day_slot'", fetch_all=True):
+                await execute_query("ALTER TABLE leave_requests ADD COLUMN half_day_slot VARCHAR(10) DEFAULT NULL")
+        except Exception as e:
+            logger.warning(f"Could not add half_day_slot: {e}")
 
         # Migration: vault editors (employees allowed to add credentials and manage the ones they create)
         for table, column, ddl in (("users", "vault_editor", "TINYINT(1) DEFAULT 0"), ("vault_items", "owner_id", "INT DEFAULT NULL")):
@@ -907,7 +946,8 @@ async def startup():
             now = datetime.now(timezone.utc).isoformat()
             default_policies = [
                 LEAVE, WFH, APPROVAL,
-                ("Working Hours", "Attendance", "Working day: 8 hours from Login to Logout\nPauses (travel/away) are not counted toward the 8 hours\n\nEmployees who log out before completing 8 hours will be marked as a 'Short Day'. Every 3 short days will result in an automatic deduction of 0.5 day casual leave. If no casual leave is left, half a day of salary is deducted instead.", "clock", 2),
+                WORKING_HOURS,
+                LATE_COMING,
                 ("Shift Timings", "Shift", "General Shift: 09:30 AM - 05:30 PM\nMorning Shift: 04:00 AM - 12:00 PM\nAfternoon Shift: 12:00 PM - 08:00 PM\nNight Shift: 08:00 PM - 04:00 AM\n\nShift assignments are managed by the Admin. Once assigned, shift changes require Admin approval.", "moon", 4),
                 PERMISSION,
                 ("Holiday Policy", "Holiday", "The company observes 12 public holidays per year.\nSaturday and Sunday are weekly holidays for all employees.\n\nEmployees cannot clock in on weekends or public holidays. The complete holiday list is available in the Holidays tab.", "flag", 6),

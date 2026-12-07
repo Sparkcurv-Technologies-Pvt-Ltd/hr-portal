@@ -5,7 +5,7 @@ import { useState, useEffect, useCallback } from "react";
 export function useEmployeeDashboardData(api) {
   const [orgNodes, setOrgNodes] = useState([]);
   const [orgLevels, setOrgLevels] = useState([]);
-  const [leaveBalance, setLeaveBalance] = useState({ casual: 0, sick: 0, loss_of_pay: 0 });
+  const [leaveBalance, setLeaveBalance] = useState({ earned: 0, sick: 0, loss_of_pay: 0 });
   const [leaveRequests, setLeaveRequests] = useState([]);
   const [attendanceHistory, setAttendanceHistory] = useState([]);
   const [permissionBalance, setPermissionBalance] = useState({ remaining_minutes: 120, used_minutes: 0 });

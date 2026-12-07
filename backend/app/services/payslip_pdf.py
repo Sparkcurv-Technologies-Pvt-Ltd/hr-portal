@@ -199,6 +199,9 @@ def generate_payslip_pdf(payslip: dict) -> io.BytesIO:
             {"name": "Special Allowance", "amount": special},
         ]
     gross = basic_salary
+    if payslip.get("el_encashment"):
+        earnings_list = earnings_list + [{"name": f"Leave Encashment ({payslip.get('el_encashment_days', 0):g} days EL)", "amount": payslip["el_encashment"]}]
+        gross += payslip["el_encashment"]
 
     h_style = ParagraphStyle('HS', fontSize=8, fontName='Helvetica-Bold', textColor=colors.white, leading=10)
     h_r_style = ParagraphStyle('HRS', parent=h_style, alignment=2)

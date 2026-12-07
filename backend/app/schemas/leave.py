@@ -6,18 +6,19 @@ from pydantic import BaseModel
 
 
 class LeaveRequest(BaseModel):
-    leave_type: Literal["casual", "sick", "marriage", "loss_of_pay"]
+    leave_type: Literal["earned", "sick", "marriage", "maternity", "paternity", "bereavement", "loss_of_pay"]
     start_date: str
     end_date: str
     reason: str
     is_half_day: bool = False
+    half_day_slot: Optional[Literal["morning", "afternoon"]] = None
 
 
 # ── Leave Balance ─────────────────────────────────────────────────────────────
 class LeaveBalanceUpdate(BaseModel):
-    casual_leave: Optional[float] = None
     sick_leave: Optional[float] = None
     marriage_leave: Optional[float] = None
+    earned_leave: Optional[float] = None
     loss_of_pay: Optional[float] = None
     permission_hours: Optional[float] = None
     wfh_limit: Optional[int] = None

@@ -1,4 +1,5 @@
 import { EmployeeProfile } from "@/components/common/EmployeeProfile";
+import { LatePanel } from "@/components/common/LatePanel";
 import { BiometricPanel } from "@/components/common/BiometricPanel";
 import { useState, useCallback } from "react";
 import { format } from "date-fns";
@@ -54,7 +55,7 @@ export default function EmployeeDashboard() {
   const [wfhForm, setWfhForm] = useState({ date: null, reason: "" });
   const [crForm, setCrForm] = useState({ title: "", description: "", cr_type: "General", priority: "medium", requested_value: "" });
   const [leaveForm, setLeaveForm] = useState({
-    leave_type: "casual",
+    leave_type: "earned",
     start_date: null,
     end_date: null,
     reason: "",
@@ -119,6 +120,7 @@ export default function EmployeeDashboard() {
         )}
 
         {/* Payslips Tab */}
+        {activeTab === "summary" && <LatePanel api={api} />}
         {activeTab === "payslips" && (
           <PayslipsTab api={api} payslips={payslips} />
         )}

@@ -39,7 +39,7 @@ export function EmployeesTab({
   const [salaryDialogOpen, setSalaryDialogOpen] = useState(false);
 
   const [shiftDialogOpen, setShiftDialogOpen] = useState(false);
-  const [shiftTimes, setShiftTimes] = useState({ start_time: "09:00", end_time: "18:00" });
+  const [shiftTimes, setShiftTimes] = useState({ start_time: "09:30", end_time: "17:30" });
 
   const [resetPasswordOpen, setResetPasswordOpen] = useState(false);
   const [resetPasswordValue, setResetPasswordValue] = useState("");
@@ -63,7 +63,7 @@ export function EmployeesTab({
     name: "",
     department: "",
     position: "",
-    casual_leave: 0,
+    earned_leave: 0,
     sick_leave: 0,
     permission_hours: 2,
     role: "employee",
@@ -247,7 +247,7 @@ export function EmployeesTab({
       name: employee.name,
       department: employee.department || "",
       position: employee.position || "",
-      casual_leave: employee.casual_leave ?? null,
+      earned_leave: employee.earned_leave ?? null,
       sick_leave: employee.sick_leave ?? null,
       permission_hours: employee.permission_hours ?? null,
       role: employee.role || "employee",
@@ -320,7 +320,7 @@ export function EmployeesTab({
       const [start, end] = employee.shift.split("-");
       setShiftTimes({ start_time: start.trim(), end_time: end.trim() });
     } else {
-      setShiftTimes({ start_time: "09:00", end_time: "18:00" });
+      setShiftTimes({ start_time: "09:30", end_time: "17:30" });
     }
     setShiftDialogOpen(true);
   };
@@ -411,7 +411,7 @@ export function EmployeesTab({
               <div className="space-y-1.5">
                 <Label className="text-xs font-semibold text-slate-600">Date of Joining</Label>
                 <Input data-testid="add-date-of-joining" type="date" className="rounded-xl h-11" value={newEmployee.date_of_joining || ""} onChange={(e) => setNewEmployee({ ...newEmployee, date_of_joining: e.target.value || undefined })} />
-                <p className="text-xs text-slate-400">Sets casual and sick leave: 12 each a year, less for months before joining. Empty means today.</p>
+                <p className="text-xs text-slate-400">Gives 12 Earned Leave (12 more each work anniversary) and Sick Leave for the months left this year. Empty means today.</p>
               </div>
               <div className="space-y-1.5">
                 <Label className="text-xs font-semibold text-slate-600">Reporting Manager *</Label>
@@ -785,13 +785,13 @@ export function EmployeesTab({
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div className="space-y-1.5">
-                <Label className="text-xs font-semibold text-slate-600">Casual Leave</Label>
+                <Label className="text-xs font-semibold text-slate-600">Earned Leave</Label>
                 <Input className="rounded-xl h-11"
-                  data-testid="edit-casual-leave"
+                  data-testid="edit-earned-leave"
                   type="number"
                   placeholder="Not set"
-                  value={editForm.casual_leave ?? ""}
-                  onChange={(e) => setEditForm({ ...editForm, casual_leave: e.target.value === "" ? null : parseFloat(e.target.value) })}
+                  value={editForm.earned_leave ?? ""}
+                  onChange={(e) => setEditForm({ ...editForm, earned_leave: e.target.value === "" ? null : parseFloat(e.target.value) })}
                 />
               </div>
               <div className="space-y-1.5">

@@ -54,7 +54,7 @@ export function CRApproveDialog({ open, onOpenChange, cr, applyData, onApplyData
             <div className="space-y-1.5">
               <Label className="text-xs font-semibold text-slate-600">
                 {cr.cr_type === "Salary Revision" && "New Salary (₹)"}
-                {cr.cr_type === "Leave Adjustment" && "Casual Leave Days to Set"}
+                {cr.cr_type === "Leave Adjustment" && "Earned Leave Days to Set"}
                 {cr.cr_type === "Shift Change" && "New Shift (HH:MM-HH:MM)"}
               </Label>
               <Input

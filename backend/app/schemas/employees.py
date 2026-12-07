@@ -9,7 +9,7 @@ class EmployeeUpdate(BaseModel):
     name: Optional[str] = None
     department: Optional[str] = None
     position: Optional[str] = None
-    casual_leave: Optional[float] = None
+    earned_leave: Optional[float] = None
     sick_leave: Optional[float] = None
     permission_hours: Optional[float] = None
     shift: Optional[str] = None

@@ -5,13 +5,15 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, HTTPException, Request
 
-from app.core.config import REQUIRED_WORK_HOURS, SHORT_DAYS_FOR_HALF_LEAVE, TOTAL_WORK_HOURS
+from app.core.config import LATE_RULE_FROM, SUPERADMIN_EMAILS, REQUIRED_WORK_HOURS, SHORT_DAYS_FOR_HALF_LEAVE, TOTAL_WORK_HOURS
 from app.core.email import _emergency_clockout_email_html, _send_email
 from app.core.log import logger
 from app.core.security import get_current_user
 from app.db import execute_query
 from app.services.attendance import check_and_deduct_half_day_leave, get_effective_required_minutes, get_pause_data
 from app.services.geofence import check_geofence, get_office_settings, haversine_km, reverse_geocode
+from app.core.permissions import module_flags
+from app.services.late import month_late, settlement
 from app.services.workdays import get_holiday_name, is_holiday, is_weekend, parse_shift
 
 
@@ -348,6 +350,28 @@ async def get_working_hours_summary(request: Request):
         "total_hours_per_day": TOTAL_WORK_HOURS,
         "short_days_for_half_leave": SHORT_DAYS_FOR_HALF_LEAVE
     }
+
+@attendance_router.get("/late-summary")
+async def late_summary(request: Request, month: int, year: int):
+    """Late time per person for a month: your own, your direct reports', or everyone's with Attendance view access."""
+    user = await get_current_user(request)
+    if not 1 <= month <= 12:
+        raise HTTPException(status_code=400, detail="Invalid month")
+    everyone = (await module_flags(user, "attendance"))["view"]
+    rows = await execute_query("SELECT id, name, email, earned_leave, reporting_manager_id FROM users ORDER BY name", fetch_all=True)
+    people = []
+    for u in (rows or []):
+        if u["email"].lower() in SUPERADMIN_EMAILS or not (everyone or u["id"] == user["id"] or u["reporting_manager_id"] == user["id"]):
+            continue
+        saved = await execute_query("SELECT el_days, unpaid_minutes FROM late_settlements WHERE user_id = %s AND month = %s AND year = %s", (u["id"], month, year), fetch_one=True)
+        result = await month_late(u["id"], month, year)
+        if saved:
+            el_days, unpaid = saved["el_days"], saved["unpaid_minutes"]
+        else:
+            el_days, unpaid = settlement(result["total"], u["earned_leave"])
+        people.append({"id": str(u["id"]), "name": u["name"], "total_minutes": result["total"], "days": result["days"],
+                       "el_balance": u["earned_leave"] or 0, "el_days": el_days, "unpaid_minutes": unpaid, "applied": bool(saved)})
+    return {"rule_from": LATE_RULE_FROM, "people": people}
 
 @attendance_router.get("/my-shift")
 async def get_my_shift(request: Request):

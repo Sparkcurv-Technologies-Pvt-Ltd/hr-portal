@@ -12,6 +12,7 @@ from app.core.security import get_current_user
 from app.db import execute_query
 from app.schemas.leave import LeaveRequest
 from app.services import approval_flow
+from app.services.leave_policy import BALANCE_TYPES, MAX_DAYS
 from app.services.workdays import get_holiday_map, is_weekend
 
 
@@ -21,7 +22,7 @@ leave_router = APIRouter(prefix="/leave")
 @leave_router.get("/balance")
 async def get_leave_balance(request: Request):
     user = await get_current_user(request)
-    return {"casual": user.get("casual_leave"), "sick": user.get("sick_leave"), "marriage": user.get("marriage_leave") or 0, "loss_of_pay": user.get("loss_of_pay", 0), "wfh_limit": user.get("wfh_limit")}
+    return {"sick": user.get("sick_leave"), "marriage": user.get("marriage_leave") or 0, "earned": user.get("earned_leave") or 0, "loss_of_pay": user.get("loss_of_pay", 0), "wfh_limit": user.get("wfh_limit")}
 
 @leave_router.post("/request")
 async def create_leave_request(leave_data: LeaveRequest, request: Request):
@@ -34,6 +35,8 @@ async def create_leave_request(leave_data: LeaveRequest, request: Request):
     if leave_data.is_half_day:
         if leave_data.start_date != leave_data.end_date:
             raise HTTPException(status_code=400, detail="Half-day leave must be for a single date")
+        if not leave_data.half_day_slot:
+            raise HTTPException(status_code=400, detail="Choose the morning or afternoon half")
         working_days = 0.5
     else:
         working_days = 0
@@ -48,7 +51,11 @@ async def create_leave_request(leave_data: LeaveRequest, request: Request):
     if working_days == 0:
         raise HTTPException(status_code=400, detail="Selected dates only contain weekends/holidays")
 
-    if leave_data.leave_type != "loss_of_pay":
+    limit = MAX_DAYS.get(leave_data.leave_type)
+    if limit and working_days > limit:
+        raise HTTPException(status_code=400, detail=f"{leave_data.leave_type.title()} leave is up to {limit} working days in one stretch")
+
+    if leave_data.leave_type in BALANCE_TYPES:
         # Only the balance limits leave. Days already waiting for approval are spoken for.
         leave_field = f"{leave_data.leave_type}_leave"
         waiting = await execute_query(
@@ -60,9 +67,9 @@ async def create_leave_request(leave_data: LeaveRequest, request: Request):
             raise HTTPException(status_code=400, detail=f"Insufficient {leave_data.leave_type} leave balance. Available: {max(0, available):g} day(s)")
 
     leave_id = await execute_query(
-        """INSERT INTO leave_requests (user_id, user_name, user_email, leave_type, start_date, end_date, days, reason, status, created_at, is_half_day)
-           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 'pending', %s, %s)""",
-        (user["id"], user["name"], user.get("email", ""), leave_data.leave_type, leave_data.start_date, leave_data.end_date, working_days, leave_data.reason, datetime.now(timezone.utc).isoformat(), 1 if leave_data.is_half_day else 0),
+        """INSERT INTO leave_requests (user_id, user_name, user_email, leave_type, start_date, end_date, days, reason, status, created_at, is_half_day, half_day_slot)
+           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 'pending', %s, %s, %s)""",
+        (user["id"], user["name"], user.get("email", ""), leave_data.leave_type, leave_data.start_date, leave_data.end_date, working_days, leave_data.reason, datetime.now(timezone.utc).isoformat(), 1 if leave_data.is_half_day else 0, leave_data.half_day_slot if leave_data.is_half_day else None),
         last_id=True
     )
 
@@ -70,7 +77,7 @@ async def create_leave_request(leave_data: LeaveRequest, request: Request):
         leave_label = leave_data.leave_type.replace("_", " ").title()
         dates = leave_data.start_date if leave_data.start_date == leave_data.end_date else f"{leave_data.start_date} to {leave_data.end_date}"
         html_body = _request_email_html("New Leave Request", user["name"], [
-            ("Leave Type", f"{leave_label}{' (Half Day)' if leave_data.is_half_day else ''}"),
+            ("Leave Type", f"{leave_label}{f' (Half Day, {leave_data.half_day_slot})' if leave_data.is_half_day else ''}"),
             ("Dates", f"{dates} ({working_days} day{'s' if working_days != 1 else ''})"),
             ("Reason", leave_data.reason or "-"),
         ])
@@ -95,7 +102,7 @@ async def get_my_leave_requests(request: Request):
             "leave_type": r["leave_type"], "start_date": r["start_date"], "end_date": r["end_date"],
             "days": r["days"], "reason": r["reason"], "status": r["status"],
             "created_at": r["created_at"], "reviewed_by": r["reviewed_by"], "reviewed_at": r["reviewed_at"],
-            "is_half_day": bool(r.get("is_half_day", 0))
+            "is_half_day": bool(r.get("is_half_day", 0)), "half_day_slot": r.get("half_day_slot")
         })
     return result
 

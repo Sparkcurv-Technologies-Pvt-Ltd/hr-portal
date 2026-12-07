@@ -13,6 +13,7 @@ from app.routers.employees import employees_router
 from app.routers.finance import finance_router
 from app.routers.holidays import holidays_router
 from app.routers.leave import leave_router
+from app.routers.letters import letters_router
 from app.routers.payslip import payslip_router
 from app.routers.permission import permission_router
 from app.routers.policy import policy_router
@@ -35,6 +36,7 @@ api_router.include_router(admin_router)
 api_router.include_router(employees_router)
 api_router.include_router(permission_router)
 api_router.include_router(payslip_router)
+api_router.include_router(letters_router)
 api_router.include_router(reports_router)
 api_router.include_router(holidays_router)
 api_router.include_router(policy_router)

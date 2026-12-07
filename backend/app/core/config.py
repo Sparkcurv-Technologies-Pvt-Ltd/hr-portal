@@ -74,7 +74,9 @@ REQUIRED_WORK_HOURS = 8
 TOTAL_WORK_HOURS = 8
 MONTHLY_PERMISSION_HOURS = 2
 MAX_PERMISSION_PER_USE = 2          # hours: the whole monthly allowance may be taken at once
-ANNUAL_CASUAL_LEAVE = 12
+ANNUAL_EARNED_LEAVE = 12            # credited on joining and each work anniversary
+MAX_EARNED_LEAVE = 45               # EL above this on 31 December is paid in cash
+EL_ENCASH_FROM_YEAR = 2026
 ANNUAL_SICK_LEAVE = 12
 SHORT_DAYS_FOR_HALF_LEAVE = 3
 WORKING_DAYS_PER_MONTH = 22
@@ -98,8 +100,11 @@ DEFAULT_HOLIDAYS = [
 
 SHIFTS = {}  # Legacy - no longer used. Shifts are stored as "HH:MM-HH:MM" in users.shift column
 
-DEFAULT_SHIFT_START = "09:00"
-DEFAULT_SHIFT_END = "18:00"
+# Late coming counts from this date (YYYY-MM-DD), so days before the rule are never penalised
+LATE_RULE_FROM = os.environ.get("LATE_RULE_FROM", "2026-12-07")
+
+DEFAULT_SHIFT_START = "09:30"
+DEFAULT_SHIFT_END = "17:30"
 
 # Geofencing defaults (can be overridden in DB settings table)
 DEFAULT_OFFICE_LAT = 8.1815   # Sparkcurv HQ, Nagercoil, Tamil Nadu

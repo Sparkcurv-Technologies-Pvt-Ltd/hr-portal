@@ -16,7 +16,7 @@ export function WorkSummaryTab({ workingSummary }) {
       title: "Short Day Policy", icon: Warning, tone: "red",
       items: [
         <>{workingSummary.short_days_for_half_leave} short days in a month = <strong>0.5 day leave deduction</strong></>,
-        <>Taken from casual leave; from salary only if none is left</>,
+        <>Taken from earned leave; from salary only if none is left</>,
       ],
     },
     {
@@ -43,7 +43,7 @@ export function WorkSummaryTab({ workingSummary }) {
         <StatCard icon={CalendarCheck} tone="blue" label="Working Days" value={workingSummary.total_working_days} sub="this month" />
         <StatCard icon={Clock} tone="green" label="Total Hours" value={formatHours(workingSummary.total_working_hours)} sub={`avg ${workingSummary.average_hours_per_day}h/day`} />
         <StatCard icon={Warning} tone="red" label="Short Days" value={workingSummary.short_days_count} sub="logged out before 8h" />
-        <StatCard icon={Hourglass} tone="amber" label="Half Days Deducted" value={workingSummary.half_days_deducted} sub="from casual leave" />
+        <StatCard icon={Hourglass} tone="amber" label="Half Days Deducted" value={workingSummary.half_days_deducted} sub="from earned leave" />
       </div>
 
       {/* Policy Info */}

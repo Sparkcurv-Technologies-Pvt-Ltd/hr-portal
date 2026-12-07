@@ -2,8 +2,9 @@
 
 from datetime import datetime, timezone
 
-from app.core.config import REQUIRED_WORK_HOURS, SHORT_DAYS_FOR_HALF_LEAVE
+from app.core.config import LATE_RULE_FROM, REQUIRED_WORK_HOURS, SHORT_DAYS_FOR_HALF_LEAVE
 from app.db import execute_query
+from app.services.late import late_minutes
 
 
 async def check_and_deduct_half_day_leave(user_id: int):
@@ -17,12 +18,12 @@ async def check_and_deduct_half_day_leave(user_id: int):
     short_days_count = result["cnt"] if result else 0
 
     if short_days_count > 0 and short_days_count % SHORT_DAYS_FOR_HALF_LEAVE == 0:
-        # Take half a casual day; salary is cut only when no casual leave is left
+        # Take half a day of Earned Leave; salary is cut only when none is left
         taken = await execute_query(
-            "UPDATE users SET casual_leave = casual_leave - 0.5, half_day_leave = half_day_leave + 0.5 WHERE id = %s AND casual_leave >= 0.5", (user_id,)
+            "UPDATE users SET earned_leave = earned_leave - 0.5, half_day_leave = half_day_leave + 0.5 WHERE id = %s AND earned_leave >= 0.5", (user_id,)
         )
         kind = "half_day_short_work" if taken else "short_day_salary"
-        reason = f"{'Casual leave' if taken else 'Salary'} deducted for {SHORT_DAYS_FOR_HALF_LEAVE} short working days"
+        reason = f"{'Earned leave' if taken else 'Salary'} deducted for {SHORT_DAYS_FOR_HALF_LEAVE} short working days"
         await execute_query(
             "INSERT INTO leave_deductions (user_id, type, amount, reason, date) VALUES (%s, %s, %s, %s, %s)",
             (user_id, kind, 0.5, reason, now.isoformat())
@@ -56,10 +57,23 @@ async def has_approved_half_day_leave(user_id: int, date: str) -> bool:
     )
     return bool(row)
 
+async def half_day_slot(user_id: int, date: str) -> str:
+    """"morning", "afternoon" or "unknown" for an approved half-day leave on this date."""
+    row = await execute_query(
+        "SELECT half_day_slot FROM leave_requests WHERE user_id = %s AND is_half_day = 1 AND status = 'approved' AND start_date = %s",
+        (user_id, date), fetch_one=True
+    )
+    return (row["half_day_slot"] or "unknown") if row else None
+
 async def get_effective_required_minutes(user_id: int, date: str) -> tuple:
-    """Returns (required_minutes, permission_minutes, is_half_day) after applying half-day leave + permission reductions."""
+    """Returns (required_minutes, permission_minutes, is_half_day) after applying half-day leave, permission and late-coming reductions."""
     permission_minutes = await get_approved_permission_minutes(user_id, date)
     is_half_day = await has_approved_half_day_leave(user_id, date)
     base_minutes = (REQUIRED_WORK_HOURS * 60) / 2 if is_half_day else (REQUIRED_WORK_HOURS * 60)
     required_minutes = max(0, base_minutes - permission_minutes)
+    # Late minutes are handled by the late-coming rule, so they don't also make the day short
+    if date >= LATE_RULE_FROM:
+        row = await execute_query("SELECT a.clock_in, u.shift FROM attendance a JOIN users u ON u.id = a.user_id WHERE a.user_id = %s AND a.date = %s ORDER BY a.id LIMIT 1", (user_id, date), fetch_one=True)
+        if row:
+            required_minutes = max(0, required_minutes - late_minutes(row["clock_in"], row["shift"], permission_minutes, await half_day_slot(user_id, date)))
     return required_minutes, permission_minutes, is_half_day

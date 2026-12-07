@@ -143,7 +143,7 @@ export function ChangeRequestsTab({
                 <div className="space-y-2">
                   <Label className="text-sm font-semibold text-slate-700">
                     {crForm.cr_type === "Salary Revision" && "Requested Salary (₹)"}
-                    {crForm.cr_type === "Leave Adjustment" && "Requested Casual Leave Days"}
+                    {crForm.cr_type === "Leave Adjustment" && "Requested Earned Leave Days"}
                     {crForm.cr_type === "Shift Change" && "Requested Shift (HH:MM-HH:MM)"}
                   </Label>
                   <Input

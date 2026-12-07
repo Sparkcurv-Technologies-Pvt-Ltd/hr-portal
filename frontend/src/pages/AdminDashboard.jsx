@@ -1,3 +1,4 @@
+import { LatePanel } from "@/components/common/LatePanel";
 import { BiometricPanel } from "@/components/common/BiometricPanel";
 import { useState } from "react";
 import { useLocation } from "react-router-dom";
@@ -24,6 +25,7 @@ import { PermissionRequestsTab } from "@/components/admin/PermissionRequestsTab"
 import { HolidaysTab } from "@/components/admin/HolidaysTab";
 import { PolicyTab } from "@/components/admin/PolicyTab";
 import { OrgChartTab } from "@/components/admin/OrgChartTab";
+import { LettersTab } from "@/components/admin/LettersTab";
 import { RoleAccessTab } from "@/components/admin/RoleAccessTab";
 import { LeaveBalanceDialog } from "@/components/admin/LeaveBalanceDialog";
 import { AccessDialog } from "@/components/admin/AccessDialog";
@@ -235,6 +237,7 @@ export default function AdminDashboard() {
           />
         )}
 
+        {((activeTab === "attendance" && can("attendance")) || (activeTab === "my-attendance" && isManager)) && <LatePanel api={api} />}
         {activeTab === "attendance" && can("attendance") && <BiometricPanel api={api} />}
 
         {/* Permissions Tab */}
@@ -290,6 +293,8 @@ export default function AdminDashboard() {
         {activeTab === "vault" && (isAdmin || user?.vault_access) && (
           <VaultTab api={api} user={user} />
         )}
+
+        {activeTab === "letters" && (isAdmin || user?.stored_role === "admin" || user?.is_superadmin) && <LettersTab api={api} />}
 
         {activeTab === "role-access" && isAdmin && (
           <RoleAccessTab api={api} />

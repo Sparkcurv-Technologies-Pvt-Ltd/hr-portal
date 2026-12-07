@@ -110,7 +110,7 @@ export function ManagerLeaveWfhTab({ api }) {
               ) : [...pendingLeaves, ...historyLeaves].map((l) => (
                 <tr key={l.id} data-testid={`team-leave-row-${l.id}`} className="table-row">
                   <td className="table-cell font-semibold text-slate-900">{l.user_name}</td>
-                  <td className="table-cell capitalize">{l.leave_type}{l.is_half_day ? " (Half)" : ""}</td>
+                  <td className="table-cell capitalize">{l.leave_type}{l.is_half_day ? ` (Half${l.half_day_slot ? `, ${l.half_day_slot}` : ""})` : ""}</td>
                   <td className="table-cell whitespace-nowrap">{format(new Date(l.start_date), "MMM d")} - {format(new Date(l.end_date), "MMM d")}</td>
                   <td className="table-cell text-slate-500 max-w-[220px] truncate">{l.reason}</td>
                   <td className="table-cell">

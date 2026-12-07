@@ -14,7 +14,7 @@ export function LeaveBalanceDialog({ open, onOpenChange, employee, form, setForm
         <p className="text-sm text-slate-500 -mt-2">Customize leave allocations for this employee.</p>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
           {[
-            { key: "casual_leave", label: "Casual Leave (days)" },
+            { key: "earned_leave", label: "Earned Leave (days)" },
             { key: "sick_leave", label: "Sick Leave (days)" },
             { key: "marriage_leave", label: "Marriage Leave (days)" },
             { key: "loss_of_pay", label: "Loss of Pay (days)" },

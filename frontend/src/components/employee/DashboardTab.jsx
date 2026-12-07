@@ -56,11 +56,12 @@ export function DashboardTab({
         start_date: format(leaveForm.start_date, "yyyy-MM-dd"),
         end_date: format(leaveForm.is_half_day ? leaveForm.start_date : leaveForm.end_date, "yyyy-MM-dd"),
         reason: leaveForm.reason,
-        is_half_day: leaveForm.is_half_day
+        is_half_day: leaveForm.is_half_day,
+        half_day_slot: leaveForm.is_half_day ? leaveForm.half_day_slot || "morning" : null
       });
       toast.success("Leave request submitted!");
       setLeaveDialogOpen(false);
-      setLeaveForm({ leave_type: "casual", start_date: null, end_date: null, reason: "", is_half_day: false });
+      setLeaveForm({ leave_type: "earned", start_date: null, end_date: null, reason: "", is_half_day: false });
       fetchData();
     } catch (error) {
       toast.error(error.response?.data?.detail || "Failed to submit leave request");
@@ -114,8 +115,8 @@ export function DashboardTab({
   const greeting = now.getHours() < 12 ? 'Morning' : now.getHours() < 18 ? 'Afternoon' : 'Evening';
   const todayKey = format(now, "yyyy-MM-dd");
   const todayRecord = attendanceHistory.find((r) => String(r.date).slice(0, 10) === todayKey);
-  const leaveLeft = [leaveBalance.casual, leaveBalance.sick].some((v) => v !== null && v !== undefined)
-    ? (Number(leaveBalance.casual) || 0) + (Number(leaveBalance.sick) || 0)
+  const leaveLeft = [leaveBalance.earned, leaveBalance.sick].some((v) => v !== null && v !== undefined)
+    ? (Number(leaveBalance.earned) || 0) + (Number(leaveBalance.sick) || 0)
     : null;
   const pendingCount = leaveRequests.filter((r) => r.status === "pending").length + permissionRequests.filter((r) => r.status === "pending").length;
   const todayChip = !todayRecord
@@ -189,9 +190,12 @@ export function DashboardTab({
                         <SelectValue placeholder="Select leave type" />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="casual">Casual Leave ({leaveBalance.casual ?? "not set"} left)</SelectItem>
+                        <SelectItem value="earned">Earned Leave ({leaveBalance.earned ?? "not set"} left)</SelectItem>
                         <SelectItem value="sick">Sick Leave ({leaveBalance.sick ?? "not set"} left)</SelectItem>
                         <SelectItem value="marriage">Marriage Leave ({leaveBalance.marriage ?? 0} left)</SelectItem>
+                        <SelectItem value="maternity">Maternity Leave</SelectItem>
+                        <SelectItem value="paternity">Paternity Leave (up to 5 days)</SelectItem>
+                        <SelectItem value="bereavement">Bereavement Leave (up to 5 days)</SelectItem>
                         <SelectItem value="loss_of_pay">Loss of Pay</SelectItem>
                       </SelectContent>
                     </Select>
@@ -213,6 +217,16 @@ export function DashboardTab({
                     <span className="text-sm font-medium text-gray-700">Half Day Leave (0.5 day)</span>
                   </label>
 
+                  {leaveForm.is_half_day && (
+                    <div className="flex flex-wrap gap-4 text-sm text-gray-700" data-testid="half-day-slot">
+                      {[["morning", "Morning (9:30 AM to 1:30 PM)"], ["afternoon", "Afternoon (1:30 PM to 5:30 PM)"]].map(([value, label]) => (
+                        <label key={value} className="flex items-center gap-2 cursor-pointer">
+                          <input type="radio" name="half_day_slot" checked={(leaveForm.half_day_slot || "morning") === value} onChange={() => setLeaveForm({ ...leaveForm, half_day_slot: value })} />
+                          {label}
+                        </label>
+                      ))}
+                    </div>
+                  )}
                   <div className={`grid ${leaveForm.is_half_day ? "grid-cols-1" : "grid-cols-1 sm:grid-cols-2"} gap-4`}>
                     <div className="space-y-1.5">
                       <Label className={labelCls}>{leaveForm.is_half_day ? "Date" : "Start Date"}</Label>
@@ -334,6 +348,7 @@ export function DashboardTab({
                     <Input
                       data-testid="permission-date-input"
                       type="date"
+                      min={new Date().toLocaleDateString("en-CA")}
                       value={permissionForm.date}
                       onChange={(e) => setPermissionForm({ ...permissionForm, date: e.target.value })}
                       min={format(new Date(), "yyyy-MM-dd")}
@@ -356,7 +371,7 @@ export function DashboardTab({
                   <Button
                     data-testid="submit-permission-request-btn"
                     onClick={handlePermissionRequest}
-                    disabled={loading || permissionBalance.remaining_minutes < permissionForm.duration_minutes}
+                    disabled={loading || ((!permissionForm.date || permissionForm.date.slice(0, 7) === new Date().toLocaleDateString("en-CA").slice(0, 7)) && permissionBalance.remaining_minutes < permissionForm.duration_minutes)}
                     className={primaryBtnCls}
                   >
                     Submit Request
@@ -387,7 +402,7 @@ export function DashboardTab({
             </p>
             <p className="text-sm text-slate-600">
               {workingSummary.short_days_count >= 3
-                ? `${Math.floor(workingSummary.short_days_count / 3) * 0.5} half-day(s) have been deducted from your casual leave.`
+                ? `${Math.floor(workingSummary.short_days_count / 3) * 0.5} half-day(s) have been deducted from your earned leave.`
                 : `${3 - (workingSummary.short_days_count % 3)} more short day(s) will result in 0.5 day leave deduction.`
               }
             </p>
@@ -403,9 +418,9 @@ export function DashboardTab({
             <StatCard
               icon={TreePalm}
               tone="blue"
-              label="Casual Leave"
-              value={leaveBalance.casual ?? <span className="text-base font-semibold text-slate-400">Not set</span>}
-              sub={leaveBalance.casual !== null && leaveBalance.casual !== undefined ? "days remaining" : "contact admin"}
+              label="Earned Leave"
+              value={leaveBalance.earned ?? <span className="text-base font-semibold text-slate-400">Not set</span>}
+              sub={leaveBalance.earned !== null && leaveBalance.earned !== undefined ? "days remaining" : "contact admin"}
             />
             <StatCard
               icon={Heartbeat}
@@ -448,7 +463,7 @@ export function DashboardTab({
                     <div className="min-w-0">
                       <p className="font-semibold text-slate-900 text-sm capitalize flex flex-wrap items-center gap-2">
                         {request.leave_type} Leave
-                        {request.is_half_day && <span className="chip tone-blue normal-case">Half Day</span>}
+                        {request.is_half_day && <span className="chip tone-blue normal-case">Half Day{request.half_day_slot ? ` · ${request.half_day_slot}` : ""}</span>}
                       </p>
                       <p className="text-xs text-slate-500 mt-1">
                         {request.is_half_day
