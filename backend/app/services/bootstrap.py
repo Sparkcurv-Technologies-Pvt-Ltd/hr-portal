@@ -17,7 +17,6 @@ from app.core import email_settings
 from app.services import client_mgmt_schema
 from app.services.cm_accounts import start_month_end_scheduler
 from app.services.cm_reminders import start_cm_reminder_scheduler
-from app.services.reminders import start_reminder_scheduler
 
 
 async def init_database():
@@ -967,7 +966,6 @@ async def startup():
         start_cm_reminder_scheduler()
         asyncio.create_task(_payslip_scheduler_loop())
         start_leave_renewal()
-        start_reminder_scheduler()
         logger.info("Payslip auto-generation scheduler started (runs daily, generates previous month's payslips on/after the 1st)")
 
     except Exception as e:

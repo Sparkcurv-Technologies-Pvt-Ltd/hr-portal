@@ -18,3 +18,20 @@ def test_empty_clears_field():
 def test_bad_values_are_refused(field, value):
     with pytest.raises(HTTPException):
         clean_profile_update({field: value})
+
+
+def test_private_section_follows_employees_edit_tick():
+    import asyncio
+    from unittest.mock import patch
+    from app.routers import employees
+
+    async def sections(perms):
+        async def fake(_viewer):
+            return perms
+        with patch.object(employees, "effective_module_permissions", fake):
+            return await employees._sections_for({"id": 3, "role": "manager", "stored_role": "admin"}, 9)
+
+    view = {"employees": {"view": True, "edit": False, "delete": False}}
+    edit = {"employees": {"view": True, "edit": True, "delete": False}}
+    assert asyncio.run(sections(view))["private"] is False
+    assert asyncio.run(sections(edit))["private"] is True

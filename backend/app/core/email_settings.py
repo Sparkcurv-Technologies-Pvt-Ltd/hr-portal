@@ -14,7 +14,7 @@ from app.db import execute_query
 CATEGORIES = [
     ("requests", "Leave, permission & WFH requests", "New request alerts to the team and approval / rejection emails to employees."),
     ("change_requests", "Change requests", "New change request and manager-approved emails."),
-    ("attendance", "Attendance emails", "10:00 AM login reminders, 6:30 PM logout reminders and emergency logout alerts."),
+    ("attendance", "Attendance emails", "Emergency logout alerts."),
     ("payslips", "Payslips", "Payslip PDF emailed to the employee when it is generated or re-sent."),
     ("projects", "Project task assignments", "Email to a person when an issue is assigned to them."),
     ("sales", "Sales & proposals", "Proposal replies from clients and lead follow-up emails."),

@@ -54,11 +54,11 @@ Rules
 1. Every employee must be in the office and ready by 9:15 AM.
 2. The daily stand-up with the Team Lead starts at 9:30 AM and lasts 15 minutes. Attendance is compulsory. The only exceptions are approved leave or approved permission.
 3. Regular work begins at 9:45 AM, after the stand-up.
-4. The 45 minutes of breaks (30 minutes lunch and 15 minutes short break) fall within the login-to-logout time. They are not added after 5:30 PM. The Team Lead schedules breaks so that the team is always covered.
+4. The 45 minutes of breaks (30 minutes lunch and 15 minutes short break) fall within the login-to-logout time. They are not added after 5:30 PM. Breaks have no fixed time: you take them whenever it suits your work, and the Team Lead makes sure the team is always covered.
 5. Every employee gets at least one full day off each week, as set in the Company's working calendar.
 
 Attendance in the portal
-Working day: 8 hours from Login to Logout. Do not pause the timer for lunch or the short break.
+Working day: 8 hours from Login to Logout, and the 45 minutes of breaks are part of those 8 hours. Do not pause the timer for lunch or the short break.
 Pauses (travel/away) are not counted toward the 8 hours.
 Half-day leave: 4 hours.
 Logging out before completing 8 hours marks a 'Short Day'. Every 3 short days deducts 0.5 day Earned Leave, or half a day of salary if no Earned Leave is left. Use Emergency Logout only for genuine emergencies; your manager is notified.""", "clock", 2)

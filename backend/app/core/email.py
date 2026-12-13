@@ -298,42 +298,6 @@ def _payslip_email_html(ps: dict) -> str:
 </body></html>"""
 
 
-def _login_reminder_email_html(employee_name: str, date_str: str, reminder_time: str) -> str:
-    """Weekday morning reminder for someone who hasn't logged in yet."""
-    box = _email_info_box(
-        _email_field("Employee", html.escape(employee_name), size=18, weight=700)
-        + _email_field("Date", html.escape(date_str))
-        + _email_field("Status", f"Not logged in as of {html.escape(reminder_time)}", color="#B45309", weight=700, last=True),
-        accent="amber",
-    )
-    body = (
-        box
-        + _email_paragraph("Your workday hasn't been started in the HR Portal yet. Please log in now so your hours are "
-                           "recorded. If you're on leave or working from home today, make sure it's approved in the portal.")
-        + _email_button("Log in now")
-    )
-    return _email_layout("Login reminder", body, eyebrow="Attendance", accent="amber")
-
-
-def _logout_reminder_email_html(employee_name: str, date_str: str, login_time: str, check_time: str) -> str:
-    """Sent after the evening check time when the employee is still logged in."""
-    box = _email_info_box(
-        _email_field("Employee", html.escape(employee_name), size=18, weight=700)
-        + _email_field("Date", html.escape(date_str))
-        + _email_field("Logged in at", html.escape(login_time))
-        + _email_field("Status", f"Still logged in after {html.escape(check_time)}", color="#B45309", weight=700, last=True),
-        accent="amber",
-    )
-    body = (
-        box
-        + _email_paragraph("This employee hasn't logged out yet. If you've finished for the day, please <strong>log out</strong> "
-                           "in the HR Portal so today's attendance is recorded correctly.")
-        + _email_button("Log out in the portal")
-    )
-    return _email_layout("Logout reminder", body, eyebrow="Attendance", accent="amber")
-
-
-
 def _proposal_email_html(client_name: str, title: str, code: str, total: float, message: str, link: str, sender_name: str) -> str:
     """Proposal sent to a client: the PDF is attached and the buttons open the public reply page (no login). Values are HTML-escaped."""
     box = _email_info_box(

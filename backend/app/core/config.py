@@ -51,10 +51,6 @@ COMPANY_GSTIN = os.environ.get("COMPANY_GSTIN", "")                # printed on 
 COMPANY_BANK_DETAILS = os.environ.get("COMPANY_BANK_DETAILS", "")   # e.g. "Bank: …\nA/c no: …\nIFSC: …" printed on invoices when set
 CLIENT_MGMT_REMINDERS_ENABLED = os.environ.get("CLIENT_MGMT_REMINDERS_ENABLED", "false").strip().lower() not in ("0", "false", "no", "off")
 CM_REMINDER_TIME = os.environ.get("CM_REMINDER_TIME", "09:00")   # office time (APP_TIMEZONE)
-# Weekday attendance reminder emails (to the employee + their reporting manager)
-REMINDERS_ENABLED = os.environ.get("REMINDERS_ENABLED", "true").strip().lower() not in ("0", "false", "no", "off")
-LOGIN_REMINDER_TIME = os.environ.get("LOGIN_REMINDER_TIME", "10:00")   # office time (APP_TIMEZONE), Mon–Fri
-LOGOUT_CHECK_TIME = os.environ.get("LOGOUT_CHECK_TIME", "18:30")      # still logged in after this → notify
 # Superadmins: the only people who can give someone the Admin role or take it away (comma-separated override in .env)
 SUPERADMIN_EMAILS = {e.strip().lower() for e in os.environ.get("SUPERADMIN_EMAILS", "ponish.jino@sparkcurv.com,arun@sparkcurv.com,jebin@sparkcurv.com,jebin.s@sparkcurv.com").split(",") if e.strip()}
 

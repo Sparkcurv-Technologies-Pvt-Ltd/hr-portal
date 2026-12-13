@@ -13,7 +13,23 @@ from app.core.log import logger
 from app.db import execute_query
 from app.services import cm_core as core
 from app.services.cm_reports import receivables_aging
-from app.services.reminders import _claim, _minutes
+
+
+def _minutes(hhmm: str, default: int) -> int:
+    try:
+        h, m = hhmm.split(":")
+        return int(h) * 60 + int(m)
+    except ValueError:
+        return default
+
+
+async def _claim(user_id: int, date: str, kind: str) -> bool:
+    """Record a reminder as sent; False if it was already sent (by this or another process)."""
+    inserted = await execute_query(
+        "INSERT IGNORE INTO reminder_log (user_id, date, kind, sent_at) VALUES (%s, %s, %s, %s)",
+        (user_id, date, kind, datetime.now(timezone.utc).isoformat())
+    )
+    return inserted == 1
 
 CHECK_INTERVAL_SECONDS = 300
 WINDOW_HOURS = 3        # still send if the server was down at the reminder time, but not hours later

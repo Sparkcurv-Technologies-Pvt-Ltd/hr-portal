@@ -28,11 +28,12 @@ PRIVATE_SECRET = ("bank_account", "pan", "aadhaar")      # stored encrypted with
 
 
 async def _sections_for(viewer: dict, target_id: int) -> dict:
-    """Which sections of ``target_id``'s profile this viewer may see: themselves and admins everything, others by Role Access ticks."""
+    """Which sections of ``target_id``'s profile this viewer may see: themselves and superadmins everything, others by Role Access ticks."""
     if viewer["id"] == target_id or is_superadmin(viewer):
         return {"details": True, "requests": True, "attendance": True, "salary": True, "private": True}
     perms = await effective_module_permissions(viewer)
-    return {"details": has_permission(perms, "employees", "view"), "requests": False, "private": False,
+    # Bank and ID details go with Create/Edit on Employees, the same tick that lets someone change them
+    return {"details": has_permission(perms, "employees", "view"), "requests": False, "private": has_permission(perms, "employees", "edit"),
             "attendance": has_permission(perms, "attendance", "view"), "salary": has_permission(perms, "payroll", "view")}
 
 
