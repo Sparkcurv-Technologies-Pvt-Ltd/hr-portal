@@ -340,7 +340,7 @@ hr-portal/
 │   └── tests/                 # Pytest test files
 ├── frontend/
 │   ├── src/
-│   │   ├── App.js             # React router & auth guards
+│   │   ├── App.jsx            # React router & auth guards
 │   │   ├── contexts/
 │   │   │   └── AuthContext.jsx # Auth state management
 │   │   ├── pages/

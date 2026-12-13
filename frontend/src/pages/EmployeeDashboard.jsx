@@ -1,5 +1,6 @@
 import { EmployeeProfile } from "@/components/common/EmployeeProfile";
 import { LatePanel } from "@/components/common/LatePanel";
+import { TodayCelebrations } from "@/components/common/TodayCelebrations";
 import { LettersTab } from "@/components/admin/LettersTab";
 import { BiometricPanel } from "@/components/common/BiometricPanel";
 import { useState, useCallback } from "react";
@@ -89,6 +90,7 @@ export default function EmployeeDashboard() {
       <main className={`app-main pt-14 lg:pt-0 ${sidebarCollapsed ? "lg:ml-20" : "lg:ml-64"}`}>
         <PageHeader area="Employee Portal" page={EMPLOYEE_NAV_LABELS[activeTab] || "Dashboard"} user={user} />
         <div className="app-content">
+        {activeTab === "dashboard" && <TodayCelebrations api={api} />}
         {activeTab === "dashboard" && (
           <DashboardTab
             user={user}
@@ -180,7 +182,7 @@ export default function EmployeeDashboard() {
         )}
 
         {activeTab === "org-tree" && (
-          <OrgTreeTab orgNodes={orgNodes} orgLevels={orgLevels} />
+          <OrgTreeTab api={api} />
         )}
 
         {/* Manager-only tabs */}

@@ -1,3 +1,4 @@
+import { TodayCelebrations } from "@/components/common/TodayCelebrations";
 import { LatePanel } from "@/components/common/LatePanel";
 import { BiometricPanel } from "@/components/common/BiometricPanel";
 import { useState } from "react";
@@ -119,6 +120,7 @@ export default function AdminDashboard() {
       <main className={`app-main pt-14 lg:pt-0 ${sidebarCollapsed ? "lg:ml-20" : "lg:ml-64"}`}>
         <PageHeader area={isAdmin ? "Admin Panel" : "Management"} page={ADMIN_NAV_LABELS[activeTab] || "Overview"} user={user} />
         <div className="app-content">
+        <TodayCelebrations api={api} />
         {/* My Attendance Tab (Manager clock in/out) */}
         {activeTab === "my-attendance" && isManager && user?.stored_role !== "admin" && (
           <MyAttendanceTab api={api} user={user} />
@@ -264,16 +266,7 @@ export default function AdminDashboard() {
 
         {/* ── Worker Tree (Org Chart) Tab ─────────────────────────────────── */}
         {activeTab === "org-chart" && can("org-chart") && (
-          <OrgChartTab
-            api={api}
-            isAdmin={isAdmin}
-            orgNodes={orgNodes}
-            setOrgNodes={setOrgNodes}
-            orgLevels={orgLevels}
-            setOrgLevels={setOrgLevels}
-            loading={loading}
-            setLoading={setLoading}
-          />
+          <OrgChartTab api={api} />
         )}
 
         {/* Module access editor (admins only, opened from the Employees table) */}

@@ -1,7 +1,7 @@
 import axios from "axios";
 
 // Backend origin, e.g. "https://hr.example.com". Used for building absolute URLs to uploaded files.
-export const API_BASE = process.env.REACT_APP_BACKEND_URL || "";
+export const API_BASE = import.meta.env.REACT_APP_BACKEND_URL || "";
 
 // Shared axios instance: all JSON API calls go through `${REACT_APP_BACKEND_URL}/api` with cookies.
 // (Exposed to components via useAuth().api and passed down as the `api` prop.)

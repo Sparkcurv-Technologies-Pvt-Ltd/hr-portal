@@ -1,0 +1,23 @@
+/* Top-down company chart: every list item is a person, its nested list is their team */
+.wt { --wt-line: #c3cde8; --wt-gap: 26px; width: max-content; min-width: 100%; }
+.wt ul { display: flex; justify-content: center; margin: 0; padding: var(--wt-gap) 0 0; position: relative; }
+.wt li { list-style: none; position: relative; display: flex; flex-direction: column; align-items: center; padding: var(--wt-gap) 10px 0; }
+.wt li::before, .wt li::after { content: ""; position: absolute; top: 0; right: 50%; width: 50%; height: var(--wt-gap); border-top: 2px solid var(--wt-line); }
+.wt li::after { right: auto; left: 50%; border-left: 2px solid var(--wt-line); }
+.wt li:only-child::before, .wt li:only-child::after { display: none; }
+.wt li:only-child { padding-top: 0; }
+.wt li:first-child::before, .wt li:last-child::after { border: 0 none; }
+.wt li:last-child::before { border-right: 2px solid var(--wt-line); border-radius: 0 10px 0 0; }
+.wt li:first-child::after { border-radius: 10px 0 0 0; }
+.wt ul ul::before { content: ""; position: absolute; top: 0; left: 50%; height: var(--wt-gap); border-left: 2px solid var(--wt-line); }
+.wt > ul { padding-top: 0; }
+.wt > ul > li { padding-top: 0; }
+.wt > ul > li::before, .wt > ul > li::after { display: none; }
+
+.wt-card { width: 210px; border: 1px solid var(--border-color, #e2e8f0); background: #fff; border-radius: 16px; padding: 14px 12px 10px; text-align: center; position: relative; box-shadow: 0 1px 2px rgba(15, 23, 42, .06); transition: box-shadow .15s, border-color .15s; }
+.wt-card:hover { box-shadow: 0 6px 18px rgba(11, 30, 91, .12); }
+.wt-card.is-me { border-color: #0020f8; box-shadow: 0 0 0 2px rgba(0, 32, 248, .15); }
+.wt-card.is-match { border-color: #f59e0b; box-shadow: 0 0 0 3px rgba(245, 158, 11, .3); }
+.wt-card.is-company { background: linear-gradient(135deg, #0b1e5b, #0020f8); color: #fff; border: 0; }
+.wt-toggle { position: absolute; left: 50%; bottom: -11px; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 3px; height: 22px; padding: 0 8px; border-radius: 999px; border: 1px solid #c3cde8; background: #fff; color: #0b1e5b; font-size: 11px; font-weight: 700; cursor: pointer; z-index: 2; }
+.wt-toggle:hover { background: #eef2ff; }

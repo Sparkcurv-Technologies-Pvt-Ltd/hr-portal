@@ -15,6 +15,7 @@ CATEGORIES = [
     ("requests", "Leave, permission & WFH requests", "New request alerts to the team and approval / rejection emails to employees."),
     ("change_requests", "Change requests", "New change request and manager-approved emails."),
     ("attendance", "Attendance emails", "Emergency logout alerts."),
+    ("wishes", "Birthday & anniversary wishes", "Birthday and work anniversary greetings to the employee."),
     ("payslips", "Payslips", "Payslip PDF emailed to the employee when it is generated or re-sent."),
     ("projects", "Project task assignments", "Email to a person when an issue is assigned to them."),
     ("sales", "Sales & proposals", "Proposal replies from clients and lead follow-up emails."),

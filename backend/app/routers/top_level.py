@@ -22,6 +22,16 @@ async def get_org_levels(request: Request):
     return rows or []
 
 
+@app_router.get("/api/org-tree")
+async def get_org_tree(request: Request):
+    """Everyone with their Reporting Manager, for the Worker Tree. Names and job titles only, nothing private."""
+    await get_current_user(request)
+    rows = await execute_query(
+        "SELECT id, name, position, department, avatar_url, employee_code, reporting_manager_id FROM users ORDER BY name", fetch_all=True
+    )
+    return [{**r, "id": str(r["id"]), "reporting_manager_id": str(r["reporting_manager_id"]) if r["reporting_manager_id"] else None} for r in (rows or [])]
+
+
 @app_router.get("/api/birthdays/list")
 async def get_birthdays_list(request: Request):
     await get_current_user(request)
@@ -74,7 +84,7 @@ async def get_team_events(request: Request):
     """Combined widget feed for dashboard overviews: upcoming birthdays, work anniversaries & new joiners."""
     await get_current_user(request)
     rows = await execute_query(
-        "SELECT id, name, department, avatar_url, employee_code, date_of_birth, created_at FROM users",
+        "SELECT id, name, department, avatar_url, employee_code, date_of_birth, date_of_joining, created_at FROM users",
         fetch_all=True
     )
     today = datetime.now(timezone.utc).date()
@@ -101,6 +111,8 @@ async def get_team_events(request: Request):
                 if 0 <= days_since_join <= 30:
                     new_joiners.append({**base, "joined_date": joined.isoformat(), "days_since_join": days_since_join})
 
+                # Work anniversaries count from the joining date; the account date is only the fallback
+                joined = datetime.fromisoformat(str(r.get("date_of_joining") or r["created_at"])).date()
                 next_anniv = joined.replace(year=today.year)
                 if next_anniv < today:
                     next_anniv = joined.replace(year=today.year + 1)

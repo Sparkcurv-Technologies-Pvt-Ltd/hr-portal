@@ -298,6 +298,28 @@ def _payslip_email_html(ps: dict) -> str:
 </body></html>"""
 
 
+def _wish_email_html(kind: str, name: str, years: int = 0, joined=None) -> str:
+    """Birthday or work anniversary greeting to the employee."""
+    if kind == "birthday":
+        body = (
+            _email_paragraph(f"Dear {html.escape(name)},", margin="0 0 14px")
+            + _email_paragraph("Wishing you a very happy birthday! Thank you for being a valued part of the Sparkcurv family. "
+                               "We hope the year ahead brings you good health, happiness and success.", margin="0 0 14px")
+            + _email_paragraph("Warm wishes,<br>Team Sparkcurv", margin="14px 0 0")
+        )
+        return _email_layout("Happy Birthday!", body, eyebrow="Birthday", accent="blue")
+    plural = "years" if years != 1 else "year"
+    since = f" since you joined us on {joined.strftime('%d %B %Y')}" if joined else ""
+    body = (
+        _email_paragraph(f"Dear {html.escape(name)},", margin="0 0 14px")
+        + _email_paragraph(f"Today marks <strong>{years} {plural}</strong> with Sparkcurv{since}. Thank you for your hard work and commitment. "
+                           "We are glad to have you on the team and look forward to many more years together.", margin="0 0 14px")
+        + _email_paragraph("12 days of Earned Leave have been added to your balance.", margin="0 0 14px")
+        + _email_paragraph("Warm wishes,<br>Team Sparkcurv", margin="14px 0 0")
+    )
+    return _email_layout("Happy Work Anniversary!", body, eyebrow="Work anniversary", accent="blue")
+
+
 def _proposal_email_html(client_name: str, title: str, code: str, total: float, message: str, link: str, sender_name: str) -> str:
     """Proposal sent to a client: the PDF is attached and the buttons open the public reply page (no login). Values are HTML-escaped."""
     box = _email_info_box(

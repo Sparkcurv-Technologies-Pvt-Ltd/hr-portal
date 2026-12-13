@@ -11,6 +11,7 @@ from app.db import execute_query, get_pool
 from app.services.handbook_texts import HANDBOOK_POLICIES
 from app.services.policy_texts import APPROVAL, LEAVE, LATE_COMING, PERMISSION, WFH, WORKING_HOURS
 from app.services.leave_policy import start_leave_renewal
+from app.services.wishes import start_wishes
 from app.services.media import _save_image_db
 from app.services.payroll import _payslip_scheduler_loop
 from app.core import email_settings
@@ -966,6 +967,7 @@ async def startup():
         start_cm_reminder_scheduler()
         asyncio.create_task(_payslip_scheduler_loop())
         start_leave_renewal()
+        start_wishes()
         logger.info("Payslip auto-generation scheduler started (runs daily, generates previous month's payslips on/after the 1st)")
 
     except Exception as e:
