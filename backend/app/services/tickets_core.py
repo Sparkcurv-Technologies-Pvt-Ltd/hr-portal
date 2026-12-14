@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 
 from fastapi import HTTPException, UploadFile
 
-from app.core.config import ROOT_DIR, SLA_HOURS
+from app.core.config import ROOT_DIR, SLA_RESOLVE_HOURS, SLA_RESPONSE_MINUTES
 from app.db import execute_query
 
 
@@ -45,8 +45,7 @@ def number(ticket_id: int) -> str:
 
 
 def due_times(created: datetime, priority: str) -> tuple:
-    resp, res = SLA_HOURS[priority]
-    return iso(created + timedelta(hours=resp)), iso(created + timedelta(hours=res))
+    return iso(created + timedelta(minutes=SLA_RESPONSE_MINUTES)), iso(created + timedelta(hours=SLA_RESOLVE_HOURS[priority]))
 
 
 def clean_text(value: str, limit: int, label: str, required: bool = True) -> str:

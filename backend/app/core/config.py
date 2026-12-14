@@ -142,8 +142,10 @@ else:
     allowed_origins.append(frontend_url + "/")
 
 
-# Support tickets: target hours (response, resolution) per priority. Counted in calendar hours; time On hold doesn't count.
-SLA_HOURS = {"urgent": (1, 4), "high": (4, 8), "medium": (8, 24), "low": (24, 72)}
+# Support tickets: every ticket gets a first reply within SLA_RESPONSE_MINUTES; the solve target depends on priority (hours).
+# Counted on the clock; time On hold doesn't count.
+SLA_RESPONSE_MINUTES = int(os.environ.get("SLA_RESPONSE_MINUTES", "10"))
+SLA_RESOLVE_HOURS = {"urgent": 4, "high": 8, "medium": 24, "low": 72}
 
 # Support mailbox: emails sent to SUPPORT_EMAIL become tickets; replies from the Support Team go out from it when mail is on.
 # SUPPORT_MAIL_USER / SUPPORT_MAIL_PASSWORD is the mailbox login (IMAP to read, SMTP to send). Nothing is read or sent while they are empty.

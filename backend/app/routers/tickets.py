@@ -10,7 +10,7 @@ from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
-from app.core.config import SLA_HOURS, SUPPORT_EMAIL
+from app.core.config import SLA_RESOLVE_HOURS, SLA_RESPONSE_MINUTES, SUPPORT_EMAIL
 from app.core.permissions import module_flags, superadmin_ids
 from app.core.security import get_current_user
 from app.db import execute_query
@@ -57,7 +57,7 @@ async def meta(request: Request):
             "SELECT DISTINCT u.id, u.name FROM users u LEFT JOIN user_permissions p ON p.user_id = u.id AND p.module = 'support' AND (p.can_view = 1 OR p.can_edit = 1 OR p.can_delete = 1) "
             "WHERE p.user_id IS NOT NULL" + (" OR u.id IN (" + ",".join(["%s"] * len(sa)) + ")" if sa else "") + " ORDER BY u.name", tuple(sa), fetch_all=True)
         assignees = [{"id": str(r["id"]), "name": r["name"]} for r in rows or []]
-    return {"categories": tc.CATEGORIES, "priorities": tc.PRIORITIES, "statuses": tc.STATUSES, "sla_hours": {k: {"response": v[0], "resolve": v[1]} for k, v in SLA_HOURS.items()},
+    return {"categories": tc.CATEGORIES, "priorities": tc.PRIORITIES, "statuses": tc.STATUSES, "sla": {"response_minutes": SLA_RESPONSE_MINUTES, "resolve_hours": SLA_RESOLVE_HOURS},
             "can_view_all": flags["view"], "can_manage": flags["edit"], "assignees": assignees, "me": str(user["id"]),
             "support_email": SUPPORT_EMAIL, "mail_on": support_mail.mailbox_ready()}
 
@@ -290,9 +290,9 @@ async def update_ticket(ticket_id: int, body: TicketUpdate, request: Request):
     if body.priority and body.priority != t["priority"]:
         tc.check_priority(body.priority)
         created = tc.parse(t["created_at"])
-        old_resp, old_res = (created + timedelta(hours=h) for h in SLA_HOURS[t["priority"]])
-        new_resp, new_res = (created + timedelta(hours=h) for h in SLA_HOURS[body.priority])
-        resp_due, res_due = new_resp + (resp_due - old_resp), new_res + (res_due - old_res)     # keep any time already spent On hold
+        old_res = created + timedelta(hours=SLA_RESOLVE_HOURS[t["priority"]])
+        new_res = created + timedelta(hours=SLA_RESOLVE_HOURS[body.priority])
+        res_due = new_res + (res_due - old_res)         # the first-reply target stays 10 minutes for every priority; keep time already spent On hold
         sets.append("priority = %s"); args.append(body.priority)
         due_changed = True
     if body.category and body.category != t["category"]:
@@ -349,7 +349,7 @@ async def comment(ticket_id: int, request: Request, body: str = Form(...), inter
     text = tc.clean_text(body, 5000, "Reply")
     prepared = await tc.prepare_files(files)
     is_internal = bool(internal and support)
-    from_support = support and not _mine(user, t)
+    from_support = support      # a reply from a Support Team member counts as the support reply, even on a ticket they raised themselves
     reply_to = await _requester_email(t)
     can_email = bool(reply_to)
     to_l = cc_l = bcc_l = []

@@ -311,6 +311,9 @@ def test_ticket_target_times(client, people):
     two = c.get(f"/api/tickets/{fresh}").json()
     hours = (datetime.fromisoformat(two["resolve_due"]) - datetime.fromisoformat(one["resolve_due"])).total_seconds() / 3600
     assert round(hours) == 68                                                                                     # urgent 4h -> low 72h
+    assert two["response_due"] == one["response_due"]                                                              # first reply target is 10 minutes whatever the priority
+    gap = (datetime.fromisoformat(two["response_due"]) - datetime.fromisoformat(two["created_at"])).total_seconds()
+    assert round(gap) == 600
 
 
 def test_public_support(client, people):

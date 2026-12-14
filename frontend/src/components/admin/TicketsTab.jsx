@@ -22,11 +22,29 @@ const selectCls = "h-9 rounded-md border border-slate-200 bg-white px-2 text-sm"
 const areaCls = "w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm";
 const SENT = { sent: ["Email sent", "text-emerald-600"], skipped: ["Saved, not emailed (email is off)", "text-amber-600"], failed: ["Email could not be sent", "text-red-600"] };
 
+// First-reply countdown: ticks every second; turns red once the 10 minutes are used up, and shows how long the reply took once answered.
+const mmss = (secs) => { const s = Math.abs(secs); const h = Math.floor(s / 3600); const m = Math.floor((s % 3600) / 60); const r = s % 60; return `${h ? `${h}:` : ""}${String(m).padStart(h ? 2 : 1, "0")}:${String(r).padStart(2, "0")}`; };
+function ReplyTimer({ t }) {
+  const [now, setNow] = useState(Date.now());
+  const waiting = !t.first_response_at && ["open", "in_progress"].includes(t.status);
+  useEffect(() => { if (!waiting) return undefined; const id = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(id); }, [waiting]);
+  if (t.first_response_at) {
+    const took = Math.round((new Date(t.first_response_at) - new Date(t.created_at)) / 1000);
+    const late = new Date(t.first_response_at) > new Date(t.response_due);
+    return <span className={`inline-flex items-center gap-1 text-xs font-semibold ${late ? "text-red-600" : "text-emerald-600"}`} data-testid="reply-timer">Replied in {mmss(took)}{late ? " (late)" : ""}</span>;
+  }
+  if (t.status === "on_hold") return <span className="text-xs text-slate-400" data-testid="reply-timer">Timer paused</span>;
+  if (!waiting) return null;
+  const left = Math.round((new Date(t.response_due) - now) / 1000);
+  return left >= 0
+    ? <span className={`inline-flex items-center gap-1 text-xs font-bold tabular-nums ${left <= 120 ? "text-amber-600" : "text-slate-600"}`} data-testid="reply-timer" data-state="ok">First reply in {mmss(left)}</span>
+    : <span className="inline-flex items-center gap-1 rounded bg-red-600 px-1.5 py-0.5 text-xs font-bold tabular-nums text-white" data-testid="reply-timer" data-state="overdue"><WarningCircle size={12} weight="fill" />Overdue {mmss(left)}</span>;
+}
+
 const StatusPill = ({ status }) => <span className={`inline-block rounded-full border px-2.5 py-0.5 text-xs font-semibold ${STATUS[status][1]}`}>{STATUS[status][0]}</span>;
-const SlaFlag = ({ sla, status }) => (
-  ["open", "in_progress", "on_hold"].includes(status) && (sla.response === "overdue" || sla.resolve === "overdue") ? (
-    <span className="inline-flex items-center gap-1 text-xs font-semibold text-red-600"><WarningCircle size={14} weight="fill" />{sla.response === "overdue" && sla.resolve !== "overdue" ? "Reply overdue" : "Overdue"}</span>
-  ) : sla.resolve === "paused" ? <span className="text-xs text-slate-400">Timer paused</span> : null
+const SlaFlag = ({ sla, status }) => (   // solve target missed (the first-reply target has its own timer)
+  ["open", "in_progress", "on_hold"].includes(status) && sla.resolve === "overdue"
+    ? <span className="inline-flex items-center gap-1 text-xs font-semibold text-red-600"><WarningCircle size={14} weight="fill" />Solve time passed</span> : null
 );
 
 // Support tickets, Zendesk style: views on the left, the ticket list, then the conversation with the requester / properties panel.
@@ -97,7 +115,7 @@ export function TicketsTab({ api }) {
                     <div className="flex flex-wrap items-center gap-x-2 text-xs text-slate-400"><span className="text-[#0020F8] font-semibold">{t.number}</span>{t.channel === "email" && <Envelope size={12} />}{t.tags.slice(0, 3).map((g) => <button key={g} type="button" className="hover:text-blue-600" onClick={(e) => { e.stopPropagation(); setTag(g); }}>#{g}</button>)}</div></td>
                   <td className="px-3 py-3">{t.requester_name}{t.requester_type === "customer" && <span className="ml-1 rounded bg-slate-100 px-1.5 text-[10px] text-slate-500">Customer</span>}</td>
                   <td className={`px-3 py-3 font-semibold ${PRIORITY[t.priority]}`}>{label(t.priority)}</td>
-                  <td className="px-3 py-3"><StatusPill status={t.status} /><div><SlaFlag sla={t.sla} status={t.status} /></div></td>
+                  <td className="px-3 py-3"><StatusPill status={t.status} /><div><ReplyTimer t={t} /></div><div><SlaFlag sla={t.sla} status={t.status} /></div></td>
                   {support && mode !== "mine" && <td className="px-3 py-3">{t.assignee_name || <span className="text-slate-400">Unassigned</span>}</td>}
                   <td className="px-3 py-3 text-slate-500">{when(t.updated_at)}</td>
                 </tr>
@@ -128,7 +146,6 @@ function NewTicketDialog({ api, meta, onClose, onDone }) {
     try { const { data } = await api.post("/tickets", fd); toast.success(data.message); onDone(); }
     catch (e) { toast.error(errText(e, "Could not raise the ticket")); } finally { setBusy(false); }
   };
-  const hours = meta.sla_hours[f.priority];
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
@@ -139,7 +156,7 @@ function NewTicketDialog({ api, meta, onClose, onDone }) {
             <div className="space-y-1.5"><Label>Category</Label><select className={`${selectCls} w-full`} value={f.category} onChange={set("category")}>{meta.categories.map((c) => <option key={c}>{c}</option>)}</select></div>
             <div className="space-y-1.5"><Label>Priority</Label><select className={`${selectCls} w-full`} value={f.priority} onChange={set("priority")}>{meta.priorities.map((p) => <option key={p} value={p}>{label(p)}</option>)}</select></div>
           </div>
-          <p className="text-xs text-slate-500 -mt-2">Target: first reply within {hours.response}h, solved within {hours.resolve}h.</p>
+          <p className="text-xs text-slate-500 -mt-2">Target: first reply within {meta.sla.response_minutes} minutes, solved within {meta.sla.resolve_hours[f.priority]} hours.</p>
           <div className="space-y-1.5"><Label>What is the problem?</Label><textarea rows={5} value={f.description} onChange={set("description")} data-testid="ticket-description" className={areaCls} /></div>
           <div className="space-y-1.5"><Label>Attach files (optional, up to 5, 5 MB each)</Label><input type="file" multiple onChange={(e) => setFiles([...e.target.files])} className="text-sm" /></div>
           <Button className="w-full" onClick={submit} disabled={busy} data-testid="ticket-submit">Raise ticket</Button>
@@ -216,7 +233,7 @@ function TicketView({ api, id, meta, onBack }) {
     <div className="space-y-4" data-testid="ticket-view">
       <div className="flex flex-wrap items-center gap-3">
         <Button variant="outline" size="sm" onClick={onBack} data-testid="ticket-back"><ArrowLeft size={14} className="mr-1" />Back</Button>
-        <h2 className="text-lg font-bold">{t.subject}</h2><span className="text-sm font-semibold text-[#0020F8]">{t.number}</span><StatusPill status={t.status} /><SlaFlag sla={t.sla} status={t.status} />
+        <h2 className="text-lg font-bold">{t.subject}</h2><span className="text-sm font-semibold text-[#0020F8]">{t.number}</span><StatusPill status={t.status} /><ReplyTimer t={t} /><SlaFlag sla={t.sla} status={t.status} />
         {t.merged_into && <span className="text-xs text-slate-500">Merged into {t.merged_into}</span>}
       </div>
 
