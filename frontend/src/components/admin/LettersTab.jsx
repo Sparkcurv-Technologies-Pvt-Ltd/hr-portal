@@ -6,7 +6,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
 const TYPES = [
-  { id: "offer", label: "Offer Letter", hint: "For a new joiner. Joining date is the first working day." },
+  { id: "internship_offer", label: "Internship Letter", hint: "For a new intern. Needs the start and end dates of the internship." },
+  { id: "internship_certificate", label: "Internship Certificate", hint: "For an intern who has finished. Needs the start and end dates." },
   { id: "relieving", label: "Relieving Letter", hint: "For someone leaving. Needs the last working day." },
   { id: "experience", label: "Experience Certificate", hint: "For someone who has left. Needs the last working day." },
 ];
@@ -14,16 +15,17 @@ const TYPES = [
 const today = () => new Date().toISOString().split("T")[0];
 const blank = () => ({
   name: "", designation: "", department: "", employee_code: "", letter_date: today(), joining_date: "",
-  last_working_date: "", ctc: "", reporting_to: "", signatory_name: "", signatory_title: "",
+  last_working_date: "", ctc: "", reporting_to: "", address: "", work_location: "Nagercoil", signatory_name: "", signatory_title: "",
 });
 
 // Admins and superadmins create letters here. Pick an employee to fill the form, or type a new joiner's details.
 export function LettersTab({ api }) {
-  const [type, setType] = useState("offer");
+  const [type, setType] = useState("internship_offer");
   const [form, setForm] = useState(blank);
   const [employees, setEmployees] = useState([]);
   const [busy, setBusy] = useState(false);
   const ended = type !== "offer";
+  const intern = type.startsWith("internship");
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
 
   useEffect(() => {
@@ -41,8 +43,8 @@ export function LettersTab({ api }) {
 
   const generate = async () => {
     if (!form.name.trim() || !form.designation.trim()) return toast.error("Enter the name and designation");
-    if (!form.joining_date) return toast.error("Enter the joining date");
-    if (ended && !form.last_working_date) return toast.error("Enter the last working day");
+    if (!form.joining_date) return toast.error("Enter the " + (intern ? "start date" : "joining date"));
+    if (ended && !form.last_working_date) return toast.error("Enter the " + (intern ? "end date" : "last working day"));
     setBusy(true);
     try {
       const res = await api.post("/letters/generate", { type, ...form }, { responseType: "blob" });
@@ -92,14 +94,17 @@ export function LettersTab({ api }) {
         )}
         <div className="grid sm:grid-cols-2 gap-4">
           {field("name", "Full name")}
-          {field("designation", "Designation")}
+          {field("designation", intern ? "Internship role" : "Designation")}
           {field("department", "Department")}
           {field("employee_code", "Employee ID (optional)")}
           {field("letter_date", "Letter date", { type: "date" })}
-          {field("joining_date", "Joining date", { type: "date" })}
-          {ended && field("last_working_date", "Last working day", { type: "date" })}
+          {field("joining_date", intern ? "Start date" : "Joining date", { type: "date" })}
+          {ended && field("last_working_date", intern ? "End date" : "Last working day", { type: "date" })}
+          {type === "internship_offer" && field("ctc", "Monthly stipend in INR (optional)", { placeholder: "e.g. 10,000" })}
           {type === "offer" && field("ctc", "Annual CTC in INR (optional)", { placeholder: "e.g. 6,00,000" })}
-          {type === "offer" && field("reporting_to", "Reports to (optional)")}
+          {(type === "offer" || type === "internship_offer") && field("reporting_to", "Reports to (optional)")}
+          {(type === "offer" || type === "internship_offer") && field("address", "Candidate address (optional)", { placeholder: "Street, area, district" })}
+          {(type === "offer" || type === "internship_offer") && field("work_location", "Work location")}
           {field("signatory_name", "Signed by (name)")}
           {field("signatory_title", "Signed by (title)", { placeholder: "e.g. Director" })}
         </div>

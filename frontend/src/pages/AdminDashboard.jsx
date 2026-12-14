@@ -27,6 +27,9 @@ import { HolidaysTab } from "@/components/admin/HolidaysTab";
 import { PolicyTab } from "@/components/admin/PolicyTab";
 import { OrgChartTab } from "@/components/admin/OrgChartTab";
 import { LettersTab } from "@/components/admin/LettersTab";
+import { TicketsTab } from "@/components/admin/TicketsTab";
+import { MomTab } from "@/components/admin/MomTab";
+import { RosterTab } from "@/components/admin/RosterTab";
 import { RoleAccessTab } from "@/components/admin/RoleAccessTab";
 import { LeaveBalanceDialog } from "@/components/admin/LeaveBalanceDialog";
 import { AccessDialog } from "@/components/admin/AccessDialog";
@@ -287,6 +290,9 @@ export default function AdminDashboard() {
           <VaultTab api={api} user={user} />
         )}
 
+        {activeTab === "tickets" && <TicketsTab api={api} />}
+        {activeTab === "mom" && <MomTab api={api} user={user} />}
+        {activeTab === "roster" && <RosterTab api={api} />}
         {activeTab === "letters" && (isAdmin || user?.stored_role === "admin" || user?.is_superadmin) && <LettersTab api={api} />}
 
         {activeTab === "role-access" && isAdmin && (

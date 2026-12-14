@@ -25,6 +25,8 @@ class LetterRequest(BaseModel):
     last_working_date: str = ""
     ctc: str = ""
     reporting_to: str = ""
+    address: str = ""
+    work_location: str = ""
     signatory_name: str = ""
     signatory_title: str = ""
 
@@ -58,14 +60,16 @@ async def generate_letter(body: LetterRequest, request: Request):
         data[key] = data[key].strip()
         if not data[key]:
             raise HTTPException(status_code=400, detail=f"{key.capitalize()} is required")
-    for key in ("department", "employee_code", "ctc", "reporting_to", "signatory_name", "signatory_title"):
+    for key in ("department", "employee_code", "ctc", "reporting_to", "work_location", "signatory_name", "signatory_title"):
         data[key] = data[key].strip()[:120]
-    ended = body.type != "offer"
+    data["address"] = data["address"].strip()[:300]
+    ended = body.type != "offer"          # an internship has a start and an end date
+    intern = body.type.startswith("internship")
     data["letter_date"] = _date(body.letter_date, "Letter date", True)
-    data["joining_date"] = _date(body.joining_date, "Joining date", True)
-    data["last_working_date"] = _date(body.last_working_date, "Last working day", ended)
+    data["joining_date"] = _date(body.joining_date, "Start date" if intern else "Joining date", True)
+    data["last_working_date"] = _date(body.last_working_date, "End date" if intern else "Last working day", ended)
     if ended and data["last_working_date"] < data["joining_date"]:
-        raise HTTPException(status_code=400, detail="Last working day can't be before the joining date")
+        raise HTTPException(status_code=400, detail="End date can't be before the start date" if intern else "Last working day can't be before the joining date")
     pdf = generate_letter_pdf(body.type, data)
     safe = re.sub(r"[^A-Za-z0-9]+", "_", data["name"]).strip("_") or "employee"
     return StreamingResponse(pdf, media_type="application/pdf", headers={"Content-Disposition": f"attachment; filename={body.type}_letter_{safe}.pdf"})

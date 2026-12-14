@@ -14,9 +14,10 @@ export const PERMISSION_MODULES = [
   { key: "accounts", label: "Client Accounts" },
   { key: "vault", label: "Vault" },
   { key: "approvals", label: "Leave, WFH & Permission approvals" },
+  { key: "support", label: "Support Team (tickets)" },
 ];
 // Modules with their own page outside the Management panel (a grant on them doesn't open the panel)
-const OWN_PAGE_MODULES = ["projects", "sales", "accounts", "vault", "approvals"];
+const OWN_PAGE_MODULES = ["projects", "sales", "accounts", "vault", "approvals", "support"];
 
 export const PERMISSION_ACTIONS = ["view", "edit", "delete"];
 

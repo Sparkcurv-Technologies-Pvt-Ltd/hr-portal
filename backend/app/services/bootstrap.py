@@ -625,6 +625,61 @@ async def startup():
         except Exception as e:
             logger.warning(f"Could not create late_settlements: {e}")
 
+        # Support tickets (employees and customers), their replies and files
+        try:
+            await execute_query("""CREATE TABLE IF NOT EXISTS support_tickets (
+                id INT AUTO_INCREMENT PRIMARY KEY, subject VARCHAR(200) NOT NULL, description TEXT, category VARCHAR(40), priority VARCHAR(10) DEFAULT 'medium',
+                status VARCHAR(12) DEFAULT 'open', requester_type VARCHAR(10) DEFAULT 'employee', requester_user_id INT DEFAULT NULL,
+                customer_name VARCHAR(200) DEFAULT '', customer_email VARCHAR(255) DEFAULT '', assignee_id INT DEFAULT NULL,
+                created_at VARCHAR(64), updated_at VARCHAR(64), first_response_at VARCHAR(64) DEFAULT NULL, resolved_at VARCHAR(64) DEFAULT NULL,
+                response_due VARCHAR(64), resolve_due VARCHAR(64), hold_started_at VARCHAR(64) DEFAULT NULL,
+                KEY idx_ticket_status (status), KEY idx_ticket_requester (requester_user_id), KEY idx_ticket_assignee (assignee_id))""")
+            await execute_query("""CREATE TABLE IF NOT EXISTS support_ticket_comments (
+                id INT AUTO_INCREMENT PRIMARY KEY, ticket_id INT NOT NULL, author_user_id INT DEFAULT NULL, author_name VARCHAR(200) DEFAULT '',
+                is_internal TINYINT DEFAULT 0, from_support TINYINT DEFAULT 0, body TEXT, created_at VARCHAR(64), KEY idx_tc_ticket (ticket_id))""")
+            await execute_query("""CREATE TABLE IF NOT EXISTS support_ticket_attachments (
+                id INT AUTO_INCREMENT PRIMARY KEY, ticket_id INT NOT NULL, comment_id INT DEFAULT NULL, filename VARCHAR(200), stored_name VARCHAR(80),
+                size INT DEFAULT 0, uploaded_by INT DEFAULT NULL, created_at VARCHAR(64), KEY idx_ta_ticket (ticket_id))""")
+            await execute_query("""CREATE TABLE IF NOT EXISTS support_macros (
+                id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(80) NOT NULL UNIQUE, body TEXT, set_status VARCHAR(12) DEFAULT '', created_at VARCHAR(64))""")
+            for table, column, ddl in (
+                ("support_tickets", "tags", "TEXT"), ("support_tickets", "message_id", "VARCHAR(255) DEFAULT NULL"), ("support_tickets", "merged_into", "INT DEFAULT NULL"),
+                ("support_tickets", "channel", "VARCHAR(10) DEFAULT 'web'"), ("support_tickets", "to_addr", "VARCHAR(1000) DEFAULT ''"), ("support_tickets", "cc_addr", "VARCHAR(1000) DEFAULT ''"),
+                ("support_ticket_comments", "from_addr", "VARCHAR(255) DEFAULT ''"), ("support_ticket_comments", "to_addr", "VARCHAR(1000) DEFAULT ''"),
+                ("support_ticket_comments", "cc_addr", "VARCHAR(1000) DEFAULT ''"), ("support_ticket_comments", "bcc_addr", "VARCHAR(1000) DEFAULT ''"),
+                ("support_ticket_comments", "message_id", "VARCHAR(255) DEFAULT NULL"), ("support_ticket_comments", "channel", "VARCHAR(10) DEFAULT 'web'"),
+                ("support_ticket_comments", "email_status", "VARCHAR(10) DEFAULT ''"),
+            ):
+                if not await execute_query(f"SHOW COLUMNS FROM {table} LIKE '{column}'", fetch_all=True):
+                    await execute_query(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")
+        except Exception as e:
+            logger.warning(f"Could not create ticket tables: {e}")
+
+        # Morning Minutes of Meeting, one per Reporting Manager per day (attendees and action items kept as JSON)
+        try:
+            await execute_query("""CREATE TABLE IF NOT EXISTS meeting_minutes (
+                id INT AUTO_INCREMENT PRIMARY KEY, manager_id INT NOT NULL, meeting_date DATE NOT NULL, notes TEXT,
+                attendees TEXT, tasks TEXT, created_at VARCHAR(64), updated_at VARCHAR(64),
+                UNIQUE KEY uq_mom_day (manager_id, meeting_date))""")
+            if await execute_query("SHOW COLUMNS FROM meeting_minutes LIKE 'actions'", fetch_all=True):   # early local version
+                await execute_query("ALTER TABLE meeting_minutes CHANGE actions tasks TEXT")
+            await execute_query("ALTER TABLE meeting_minutes MODIFY notes TEXT NULL")
+        except Exception as e:
+            logger.warning(f"Could not create meeting_minutes: {e}")
+
+        # Shift roster: shift types and the plan for each person and day
+        try:
+            await execute_query("""CREATE TABLE IF NOT EXISTS shifts (
+                id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(40) NOT NULL UNIQUE, start_time VARCHAR(5) DEFAULT '', end_time VARCHAR(5) DEFAULT '',
+                color VARCHAR(7) DEFAULT '#2563EB', is_off TINYINT DEFAULT 0, sort_order INT DEFAULT 0)""")
+            await execute_query("""CREATE TABLE IF NOT EXISTS shift_roster (
+                id INT AUTO_INCREMENT PRIMARY KEY, user_id INT NOT NULL, roster_date DATE NOT NULL, shift_id INT NOT NULL,
+                UNIQUE KEY uq_roster (user_id, roster_date), KEY idx_roster_date (roster_date))""")
+            from app.routers.roster import seed_default_shifts
+            await seed_default_shifts()
+        except Exception as e:
+            logger.warning(f"Could not set up shift roster: {e}")
+
         # Earned Leave paid in cash at year end
         try:
             await execute_query("""CREATE TABLE IF NOT EXISTS el_encashments (
@@ -968,6 +1023,8 @@ async def startup():
         asyncio.create_task(_payslip_scheduler_loop())
         start_leave_renewal()
         start_wishes()
+        from app.services.support_mail import start_support_mail
+        start_support_mail()
         logger.info("Payslip auto-generation scheduler started (runs daily, generates previous month's payslips on/after the 1st)")
 
     except Exception as e:

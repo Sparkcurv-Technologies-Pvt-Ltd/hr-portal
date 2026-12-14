@@ -15,10 +15,10 @@ from app.db import execute_query
 MODULES = [
     "employees", "payroll", "finance",
     "change-requests", "attendance", "org-chart", "policy", "holidays", "projects", "sales", "accounts",
-    "vault", "approvals",
+    "vault", "approvals", "support",
 ]
 # Modules with their own page (or no page, like approvals) outside the Management panel: a grant on them doesn't open employee data or the panel
-OWN_PAGE_MODULES = ("projects", "sales", "accounts", "vault", "approvals")
+OWN_PAGE_MODULES = ("projects", "sales", "accounts", "vault", "approvals", "support")
 ACTIONS = ("view", "edit", "delete")
 
 

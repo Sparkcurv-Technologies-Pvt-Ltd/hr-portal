@@ -140,3 +140,17 @@ if frontend_url.endswith("/"):
     allowed_origins.append(frontend_url.rstrip("/"))
 else:
     allowed_origins.append(frontend_url + "/")
+
+
+# Support tickets: target hours (response, resolution) per priority. Counted in calendar hours; time On hold doesn't count.
+SLA_HOURS = {"urgent": (1, 4), "high": (4, 8), "medium": (8, 24), "low": (24, 72)}
+
+# Support mailbox: emails sent to SUPPORT_EMAIL become tickets; replies from the Support Team go out from it when mail is on.
+# SUPPORT_MAIL_USER / SUPPORT_MAIL_PASSWORD is the mailbox login (IMAP to read, SMTP to send). Nothing is read or sent while they are empty.
+SUPPORT_EMAIL = os.environ.get("SUPPORT_EMAIL", "support@sparkcurv.com").strip().lower()
+SUPPORT_MAIL_USER = os.environ.get("SUPPORT_MAIL_USER", "")
+SUPPORT_MAIL_PASSWORD = os.environ.get("SUPPORT_MAIL_PASSWORD", "")
+SUPPORT_IMAP_HOST = os.environ.get("SUPPORT_IMAP_HOST", "imap.gmail.com")
+SUPPORT_SMTP_HOST = os.environ.get("SUPPORT_SMTP_HOST", "smtp.gmail.com")
+SUPPORT_MAIL_POLL_SECONDS = int(os.environ.get("SUPPORT_MAIL_POLL_SECONDS", "120"))
+SUPPORT_INBOUND_SECRET = os.environ.get("SUPPORT_INBOUND_SECRET", "")   # set to accept mail forwarded to /api/public/support/inbound

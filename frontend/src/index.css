@@ -755,3 +755,131 @@ thead .matrix-alt {
     display: contents !important;
   }
 }
+
+/* ===== GLASS THEME (frosted glass over a brand blue + violet backdrop) =====
+   Everything is driven from here: delete this block to go back to the flat look. */
+:root {
+  --brand-gradient: linear-gradient(135deg, #0B1E5B 0%, #0020F8 48%, #7C5CFF 100%);
+  --glass-bg: rgba(255, 255, 255, 0.55);
+  --glass-bg-strong: rgba(255, 255, 255, 0.72);
+  --glass-border: rgba(255, 255, 255, 0.65);
+  --glass-shadow: 0 8px 32px -8px rgba(31, 38, 135, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  --glass-blur: blur(18px) saturate(170%);
+
+  --bg-page: transparent;   /* let the body backdrop show through the page wrappers */
+  --surface: rgba(255, 255, 255, 0.55);
+  --surface-elevated: rgba(255, 255, 255, 0.4);
+  --border-color: rgba(255, 255, 255, 0.65);
+  --border-subtle: rgba(120, 130, 190, 0.14);
+  --input-bg: rgba(255, 255, 255, 0.55);
+  --input-border: rgba(120, 130, 190, 0.28);
+  --table-header-bg: rgba(255, 255, 255, 0.45);
+  --table-row-hover: rgba(255, 255, 255, 0.5);
+  --header-bg: rgba(255, 255, 255, 0.42);
+  --shadow-sm: 0 8px 32px -10px rgba(31, 38, 135, 0.2);
+  --shadow-md: 0 16px 40px -10px rgba(31, 38, 135, 0.3);
+}
+
+/* Colourful backdrop that stays put while the page scrolls */
+body {
+  background-color: #E9ECFF;
+  background-image:
+    radial-gradient(900px 600px at 8% 6%, rgba(0, 32, 248, 0.42), transparent 60%),
+    radial-gradient(800px 600px at 95% 12%, rgba(124, 92, 255, 0.5), transparent 60%),
+    radial-gradient(900px 700px at 70% 100%, rgba(56, 189, 248, 0.42), transparent 60%),
+    radial-gradient(700px 500px at 0% 90%, rgba(167, 139, 250, 0.42), transparent 60%);
+  background-attachment: fixed;
+}
+
+/* Glass surfaces */
+.stat-card,
+.chart-card,
+.metric-card,
+.section-card,
+.app-content .bg-card,
+.app-content .bg-white,
+.app-content .bg-slate-50,
+.app-content [data-radix-popper-content-wrapper] > div,
+.page-header {
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border-color: var(--glass-border);
+  box-shadow: var(--glass-shadow);
+}
+.app-content .bg-white\/50,
+.app-content .bg-slate-50\/50 { background: var(--glass-bg); }
+.stat-card:hover { box-shadow: var(--shadow-md), inset 0 1px 0 rgba(255, 255, 255, 0.8); }
+.page-header { box-shadow: 0 6px 24px -12px rgba(31, 38, 135, 0.25); }
+
+/* Pop-ups, menus, dropdowns */
+[role="dialog"],
+[role="alertdialog"],
+[role="menu"],
+[data-radix-popper-content-wrapper] > [role="listbox"],
+[data-radix-popper-content-wrapper] > div[data-state] {
+  background: var(--glass-bg-strong) !important;
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  border: 1px solid var(--glass-border) !important;
+  box-shadow: 0 24px 60px -16px rgba(31, 38, 135, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+}
+.fixed.inset-0.z-50[class*="bg-black"] {
+  background: rgba(15, 23, 80, 0.32) !important;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+/* Tables sit on glass, so keep their own backgrounds see-through */
+.app-content table,
+.app-content thead,
+.app-content tbody { background: transparent; }
+.table-header { background: var(--table-header-bg); }
+
+/* Form controls */
+input:not([type="checkbox"]):not([type="radio"]),
+textarea,
+select,
+button[role="combobox"] {
+  background-color: var(--input-bg);
+  border-color: var(--input-border);
+}
+input:focus-visible,
+textarea:focus-visible,
+button[role="combobox"]:focus-visible {
+  background-color: rgba(255, 255, 255, 0.85);
+}
+
+/* Sidebar: translucent navy glass */
+.app-sidebar {
+  background: linear-gradient(180deg, rgba(11, 30, 91, 0.78) 0%, rgba(7, 19, 64, 0.82) 100%);
+  backdrop-filter: blur(22px) saturate(160%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  border-right: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 8px 0 32px -12px rgba(7, 19, 64, 0.45), inset -1px 0 0 rgba(255, 255, 255, 0.06);
+}
+.nav-item-active {
+  background-color: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(8px);
+}
+
+/* Hero banner: glassy highlight */
+.hero-banner {
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  box-shadow: 0 20px 50px -18px rgba(0, 32, 248, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+/* Login card */
+.glass-login {
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(26px) saturate(180%);
+  -webkit-backdrop-filter: blur(26px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  box-shadow: 0 30px 60px -20px rgba(2, 12, 50, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+/* Fall back to solid surfaces where the browser can't blur */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root { --glass-bg: rgba(255, 255, 255, 0.92); --glass-bg-strong: rgba(255, 255, 255, 0.97); }
+  .app-sidebar { background: linear-gradient(180deg, #0B1E5B 0%, #071340 100%); }
+}

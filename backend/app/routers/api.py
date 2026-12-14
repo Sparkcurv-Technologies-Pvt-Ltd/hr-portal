@@ -14,13 +14,17 @@ from app.routers.finance import finance_router
 from app.routers.holidays import holidays_router
 from app.routers.leave import leave_router
 from app.routers.letters import letters_router
+from app.routers.mom import mom_router
 from app.routers.payslip import payslip_router
 from app.routers.permission import permission_router
 from app.routers.policy import policy_router
 from app.routers.projects import projects_router
 from app.routers.public_lead_form import public_lead_form_router
 from app.routers.public_proposals import public_proposals_router
+from app.routers.public_support import public_support_router
+from app.routers.tickets import tickets_router
 from app.routers.reports import reports_router
+from app.routers.roster import roster_router
 from app.routers.vault import vault_router
 from app.routers.wfh import wfh_router
 
@@ -37,6 +41,10 @@ api_router.include_router(employees_router)
 api_router.include_router(permission_router)
 api_router.include_router(payslip_router)
 api_router.include_router(letters_router)
+api_router.include_router(tickets_router)
+api_router.include_router(public_support_router)
+api_router.include_router(mom_router)
+api_router.include_router(roster_router)
 api_router.include_router(reports_router)
 api_router.include_router(holidays_router)
 api_router.include_router(policy_router)

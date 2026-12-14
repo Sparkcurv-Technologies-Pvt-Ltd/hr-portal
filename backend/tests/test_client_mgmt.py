@@ -123,7 +123,7 @@ def _mk_user(c, name, role="employee", grants=None):
 def people(client):
     c = client
     return {
-        "admin": _mk_user(c, "admin", role="admin"),
+        "admin": _mk_user(c, "admin", role="admin", grants={"sales": (1, 1, 1), "accounts": (1, 1, 1)}),   # an Admin(HR) account: rights come only from superadmin grants
         "sales_a": _mk_user(c, "sales-a", "manager", {"sales": (1, 1, 0)}),
         "sales_b": _mk_user(c, "sales-b", "manager", {"sales": (1, 1, 0)}),
         "mgr": _mk_user(c, "mgr", "manager", {"sales": (1, 1, 1)}),
@@ -819,10 +819,12 @@ def test_only_admin_grants_give_management_access(client, people):
     as_(c, lead)
     assert c.get("/api/auth/me").json()["module_permissions"] == {}
     db(c, "DELETE FROM user_permissions WHERE user_id = %s", (lead["id"],))
-    # any admin can give it, to one person
+    # an Admin(HR) account cannot give access: only superadmins decide
     as_(c, people["admin"])
     r = c.put(f"/api/admin/employees/{lead['id']}/permissions", json={"employees": {"view": True}})
-    assert r.status_code == 200, r.text
+    assert r.status_code == 403, r.text
+    # a grant made by a superadmin counts
+    db(c, sql, (lead["id"], _superadmin_id(c)))
     as_(c, lead)
     assert c.get("/api/auth/me").json()["module_permissions"]["employees"]["view"] is True
     # nobody else can

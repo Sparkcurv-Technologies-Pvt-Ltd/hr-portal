@@ -4,7 +4,7 @@ import { canDo, PERMISSION_MODULES } from "@/lib/permissions";
 import { Button } from "@/components/ui/button";
 import {
   SignOut, Users, CalendarCheck, Clock, House, Timer, CurrencyDollar, ClockClockwise, CalendarStar, Scroll, Laptop,
-  GitPullRequest, Bell, FileText, TreeStructure, ShieldCheck, Wallet, ArrowLeft, LockKey, Kanban, Handshake, X as XIcon
+  GitPullRequest, Bell, FileText, TreeStructure, ShieldCheck, Wallet, ArrowLeft, LockKey, Kanban, Handshake, X as XIcon, CalendarDots, NotePencil, Headset
 } from "@phosphor-icons/react";
 import { Avatar } from "@/components/common/Avatar";
 import { MobileTopBar } from "@/components/common/MobileTopBar";
@@ -17,6 +17,9 @@ const allNavItems = [
   { id: "client-mgmt", label: "Client Management", icon: Handshake, section: "Workspace", clientMgmt: true },
   { id: "my-attendance", label: "My Attendance", icon: ClockClockwise, managerOnly: true, section: "Workspace" },
   { id: "employees", label: "Employees", icon: Users, adminOnly: true, section: "People & Pay" },
+  { id: "tickets", label: "Support Tickets", icon: Headset, section: "Workspace", everyone: true },
+  { id: "mom", label: "Minutes of Meeting", icon: NotePencil, section: "Workspace", everyone: true },
+  { id: "roster", label: "Shift Roster", icon: CalendarDots, section: "Requests & Time", everyone: true },
   { id: "letters", label: "Letters", icon: FileText, section: "People & Pay", adminRole: true },
   { id: "payroll", label: "Payroll", icon: CurrencyDollar, adminOnly: true, section: "People & Pay" },
   { id: "finance", label: "Income & Expense", icon: Wallet, adminOnly: true, section: "People & Pay" },
@@ -46,6 +49,7 @@ export function AdminSidebar({
 
   // Admins see everything; others see Overview, Holidays and the modules they were granted View on
   const navItems = allNavItems.filter(item => {
+    if (item.everyone) return true; // shift roster: planners get the grid, others see their own shifts
     if (item.adminRole) return isAdmin || user?.stored_role === "admin" || !!user?.is_superadmin; // letters: anyone with the Admin role
     if (item.clientMgmt) return isAdmin || !!user?.client_mgmt?.access;
     if (item.managerOnly) return isManager && user?.stored_role !== "admin";

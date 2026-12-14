@@ -97,7 +97,7 @@ export default function LoginPage() {
             <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-sky-200">HR Portal</span>
           </div>
 
-          <div className="bg-white rounded-[28px] p-7 sm:p-9" style={{ boxShadow: '0 30px 60px -20px rgba(2, 12, 50, 0.55)' }}>
+          <div className="glass-login rounded-[28px] p-7 sm:p-9">
             <div className="mb-7">
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider bg-blue-50 text-[#0020F8]">
                 <span className="w-1.5 h-1.5 rounded-full bg-[#0020F8]" /> Secure sign in

@@ -21,6 +21,7 @@ const DESCRIPTIONS = {
   sales: "Leads, tenders, proposals, contracts and engagements",
   accounts: "Invoices, payments, advances and client ledger",
   vault: "Shared passwords — View opens the Vault, Create / Edit adds passwords, Delete removes their own",
+  support: "Support tickets — View sees every ticket, Edit lets this person be assigned tickets, reply, change status and close them",
   approvals: "Leave, WFH and permission requests — View sees everyone's requests, Create / Edit gives the final approval or rejects",
 };
 
